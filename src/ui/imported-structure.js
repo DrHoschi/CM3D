@@ -100,13 +100,22 @@ export function installImportedStructureUI(store, runtime, ui) {
     return unresolved;
   };
   const textureAsset = assetId => store.project.assets?.find(asset => asset.assetId === assetId && asset.kind === 'image.texture') || null;
-  const loadTexture = (asset, slot = 'baseColor') => {
+  runtime.waitForImportedTextures = async () => {
+    await Promise.all([...textureLoads.values()].map(entry => entry.promise));
+  };
+  const loadTexture = (asset, slot, source) => {
     if (!asset?.dataUrl) return Promise.resolve(null);
-    const cacheKey = `${asset.assetId}:${slot}`;
+    const cacheKey = `${asset.assetId}:${slot}:${source?.uuid || "default"}`;
     const cached = textureLoads.get(cacheKey);
     if (cached?.dataUrl === asset.dataUrl) return cached.promise;
     const promise = import('three').then(THREE => new Promise(resolve => {
       new THREE.TextureLoader().load(asset.dataUrl, texture => {
+        // GLTF uses a top-left image origin, including replacement maps.
+        texture.flipY = false;
+        if (source) {
+          for (const property of ['channel','wrapS','wrapT','rotation','magFilter','minFilter','matrixAutoUpdate']) texture[property] = source[property];
+          for (const property of ['offset','repeat','center','matrix']) texture[property].copy(source[property]);
+        }
         texture.colorSpace = slot === 'baseColor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         texture.needsUpdate = true;
         resolve(texture);
@@ -133,7 +142,7 @@ export function installImportedStructureUI(store, runtime, ui) {
       if (!asset) { missingAssetIds.push(assetId); if (base && node.material !== base) { node.material.map = base.map || null; node.material.needsUpdate = true; } continue; }
       const material = ensureLocalMaterial(rootObjectId, sourceKey, node);
       if (!material) continue;
-      loadTexture(asset).then(texture => {
+      loadTexture(asset, 'baseColor', base?.map).then(texture => {
         if (textureMap(rootObjectId)[sourceKey]?.baseColor !== assetId) return;
         material.map = texture || base?.map || null;
         material.needsUpdate = true;
@@ -167,7 +176,7 @@ export function installImportedStructureUI(store, runtime, ui) {
       }
       const material = ensureLocalMaterial(rootObjectId, sourceKey, node);
       if (!material) continue;
-      loadTexture(asset, 'normalMap').then(texture => {
+      loadTexture(asset, 'normalMap', base?.normalMap).then(texture => {
         if (textureMap(rootObjectId)[sourceKey]?.normalMap !== assetId) return;
         material.normalMap = texture || base?.normalMap || null;
         material.needsUpdate = true;
@@ -298,7 +307,8 @@ export function installImportedStructureUI(store, runtime, ui) {
     const selected = store.selection.importedElement;
     if (!selected) return false;
     const node = runtimeNode(selected.rootObjectId, selected.sourceKey);
-    if (!node || runtime.transform.object !== node) return false;
+    if (!node || store.isObjectLocked?.(selected.rootObjectId)) return true;
+    if (runtime.transform.object !== node && !ui.partEditor?.applyHandle(node)) return true;
     const object = rootObject(selected.rootObjectId);
     if (!object) return false;
     object.data ??= {};
@@ -323,7 +333,11 @@ export function installImportedStructureUI(store, runtime, ui) {
     if (!selected) return false;
     const node = runtimeNode(selected.rootObjectId, selected.sourceKey);
     if (!node) return false;
-    runtime.transform.attach(node);
+    if (ui.partEditor) {
+      const target = ui.partEditor.target(node);
+      if (!target) { runtime.transform.detach(); return false; }
+      runtime.transform.attach(target);
+    } else runtime.transform.attach(node);
     return true;
   };
 
@@ -360,11 +374,19 @@ export function installImportedStructureUI(store, runtime, ui) {
 
   const baseSelect = store.select.bind(store);
   store.select = (id, notify = true, additive = false) => {
+    store.selection.importedElement = null;
     const result = baseSelect(id, notify, additive);
     if (store.selection.importedElement?.rootObjectId !== store.selection.activeObjectId) store.selection.importedElement = null;
     return result;
   };
 
+  if (store.clearSelection) {
+    const clear = store.clearSelection.bind(store);
+    store.clearSelection = (...args) => {
+      store.selection.importedElement = null;
+      return clear(...args);
+    };
+  }
   const baseTreeNode = ui.treeNode.bind(ui);
   ui.treeNode = (object, depth) => {
     const wrap = baseTreeNode(object, depth);
@@ -547,16 +569,25 @@ export function installImportedStructureUI(store, runtime, ui) {
     if (['projectChanged','projectLoaded'].includes(event.type)) queueMicrotask(() => { for (const rootObjectId of structures.keys()) { applyTransforms(rootObjectId); applyVisibility(rootObjectId); applyMaterials(rootObjectId); applyTextures(rootObjectId); applyNormalMaps(rootObjectId); } syncImportedTransformSelection(); ui.render(); });
   });
 
-  const onPointer = event => {
-    const rect = runtime.renderer.domElement.getBoundingClientRect();
-    runtime.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    runtime.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    runtime.raycaster.setFromCamera(runtime.pointer, runtime.camera);
-    const hit = runtime.raycaster.intersectObjects(runtime.pickables.filter(node => node.visible !== false), false)[0]?.object;
-    const imported = hit?.userData?.cm3dImportedElement;
-    if (imported) select(imported.rootObjectId, imported.sourceKey);
-  };
-  runtime.renderer.domElement.addEventListener('pointerdown', onPointer, true);
+  // Pick after TransformControls has had a chance to start a drag.
+  if (runtime.pick) {
+    const previousPick = runtime.pick.bind(runtime);
+    runtime.pick = event => {
+      if (runtime.transform.dragging) return;
+      runtime.pointerFromEvent(event);
+      const visible = node => {
+        for (let n=node.parent; n; n=n.parent) if (n.visible === false) return false;
+        return true;
+      };
+      const candidates = runtime.pickables.filter(node => node.visible !== false).filter(visible);
+      const hit = runtime.raycaster.intersectObjects(candidates,false)[0]?.object;
+      const item = hit?.userData?.cm3dImportedElement;
+      if (item && select(item.rootObjectId,item.sourceKey)) return;
+      const all = runtime.pickables;
+      runtime.pickables = candidates;
+      try { return previousPick(event); } finally { runtime.pickables = all; }
+    };
+  }
 
-  return { register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
+  return { localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
 }

@@ -1,3 +1,4 @@
+import { installPartEditor } from './ui/imported-pivot.js';
 import { AppStore } from './application/store.js';
 import { createExtrudeFromSketch, installExtrudeSourceReferenceSync } from './application/extrude.js';
 import { installFeatureDependencyProjection } from './application/feature-dependency-structure.js';
@@ -46,8 +47,10 @@ import { resolveStableReference, ReferenceState } from './application/stable-ref
 import { installProfilePathSelectionProjection } from './ui/profile-path-selection.js';
 import { installProfilePathIdentityRegistrationLifecycle } from './application/profile-path-identity-registration.js';
 
+// Sketch engine baseline and public editor version have independent lifecycles.
 const BUILD_ID = 'WD-21G.1';
-const applyBuildIdentity = () => { document.title = `CyberMotion 3D – ${BUILD_ID}`; const buildLabel = document.querySelector('.brand small'); if (buildLabel) buildLabel.textContent = BUILD_ID; };
+const EDITOR_VERSION = 'V3.1';
+const applyBuildIdentity = (BUILD_ID = EDITOR_VERSION) => { document.title = `CyberMotion 3D – ${BUILD_ID}`; const buildLabel = document.querySelector('.brand small'); if (buildLabel) buildLabel.textContent = BUILD_ID; };
 const store = new AppStore();
 const extrudeSourceReferenceSync = installExtrudeSourceReferenceSync(store);
 const featureDependencyProjection = installFeatureDependencyProjection(store);
@@ -82,6 +85,7 @@ store.selectSketchElement=(sketchId,kind,elementId,notify=true)=>selectRegistere
 const profilePathIdentityRegistrationLifecycle=installProfilePathIdentityRegistrationLifecycle(store);
 const profilePathSelection=installProfilePathSelectionProjection(store,runtime,appUI);
 const sketchConnectivityCommands=installSketchConnectivityCommands(store); const sketchConnectivityActions=installSketchConnectivityActions(store); const sketchGizmo=installSketchGizmo(store,runtime); const featureOperationsTree=installFeatureOperationsTree(store,appUI); const featureDependencyStructureUI=installFeatureDependencyStructureUI(store,appUI); const featureParametersInspector=installFeatureParametersInspector(store,appUI); const objectVisibility=installObjectVisibility(store,runtime,appUI); const objectLocking=installObjectLocking(store,runtime,appUI); const objectTreeScalability=installObjectTreeScalability(store,appUI); const objectTreeReparentDnD=installObjectTreeReparentDnD(store,appUI); const projectLifecycle=installProjectLifecycle(store,appUI); const recentProjects=installRecentProjects(store,appUI); const projectSettings=installProjectSettings(store,appUI); const cameraObjectPreview=installCameraObjectPreview(store,runtime,appUI); const inspectorDiagnostics=installInspectorDiagnostics(store,runtime,appUI);
+installPartEditor(store,runtime,appUI,importedStructureUI);
 applyBuildIdentity();
 const focusButton=document.querySelector('#focus-selection'); const syncFocusButton=()=>{if(focusButton)focusButton.disabled=!store.getObject(store.selection.activeObjectId);}; if(focusButton){focusButton.onclick=null;focusButton.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!store.getObject(store.selection.activeObjectId))return;runtime.focusSelection();});} store.subscribe(event=>{if(['selectionChanged','projectChanged','projectLoaded','objectCreated'].includes(event.type))syncFocusButton();}); syncFocusButton();
-window.cm3d={store,runtime,gltfInterchange,viewportReferenceSystem,extrudeSourceReferenceSync,featureDependencyProjection,sketchMutationContract,genericSketchElementMutationContract,sketchArcCreationContract,sketchSplineCreationContract,genericEndpointConnectivityContract,sketchCircleIntegration,sketchArcIntegration,sketchSplineIntegration,sketchMultiSelection,profilePathIdentityRegistrationLifecycle,profilePathSelection,sketchConnectivityCommands,sketchConnectivityActions,sketchGizmo,featureOperationsTree,featureDependencyStructureUI,featureParametersInspector,objectVisibility,objectLocking,objectTreeScalability,objectTreeReparentDnD,projectLifecycle,recentProjects,projectSettings,cameraObjectPreview,inspectorDiagnostics,importedStructureUI,materialPanel,sketchLibraryPanel,objectLibraryPanel,assemblyLibraryPanel,libraryRegistry:sharedLibraryRegistry,buildId:BUILD_ID};
+window.cm3d={store,runtime,gltfInterchange,viewportReferenceSystem,extrudeSourceReferenceSync,featureDependencyProjection,sketchMutationContract,genericSketchElementMutationContract,sketchArcCreationContract,sketchSplineCreationContract,genericEndpointConnectivityContract,sketchCircleIntegration,sketchArcIntegration,sketchSplineIntegration,sketchMultiSelection,profilePathIdentityRegistrationLifecycle,profilePathSelection,sketchConnectivityCommands,sketchConnectivityActions,sketchGizmo,featureOperationsTree,featureDependencyStructureUI,featureParametersInspector,objectVisibility,objectLocking,objectTreeScalability,objectTreeReparentDnD,projectLifecycle,recentProjects,projectSettings,cameraObjectPreview,inspectorDiagnostics,importedStructureUI,materialPanel,sketchLibraryPanel,objectLibraryPanel,assemblyLibraryPanel,libraryRegistry:sharedLibraryRegistry,buildId:EDITOR_VERSION,sketchBuildId:BUILD_ID};
