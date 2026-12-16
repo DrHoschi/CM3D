@@ -1,0 +1,102 @@
+.cm-phone .phone-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px 14px;
+  container-type: inline-size;
+}
+.cm-phone .phone-menu-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 48px;
+  min-width: 0;
+  gap: 9px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: none;
+  background: #253549;
+  color: #eef4fd;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+.cm-phone .phone-menu-grid button svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: #81caff;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cm-phone .phone-menu-grid .wide,
+.cm-phone .phone-menu-grid label {grid-column: 1 / -1}
+.cm-phone .phone-menu-grid [data-menu-page="home"] {
+  padding: 4px;
+  min-height: 44px;
+  color: #92cdff;
+  background: transparent;
+}
+.cm-phone .phone-menu-grid button:active:not(:disabled) {background: #32577e}
+.cm-phone .phone-menu-grid button:disabled {opacity: .45}
+.cm-phone .phone-menu-grid button.danger {color: #ffaba9}
+.cm-phone .phone-menu-grid label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 14px;
+}
+.cm-phone .phone-menu-grid input,
+.cm-phone .phone-menu-grid select {
+  min-height: 44px;
+  width: 45%;
+  min-width: 0;
+  font-size: 16px;
+  background: #101925;
+  color: #eef4fd;
+  border: 1px solid #39485c;
+  border-radius: 8px;
+}
+.cm-phone .phone-menu-grid input[type="checkbox"] {
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  accent-color: #308deb;
+}
+.cm-phone .phone-menu-grid label:has([data-phone-field="project-select"]) {display: grid}
+.cm-phone .phone-menu-grid [data-phone-field="project-select"] {width: 100%}
+.cm-phone #project-settings-dialog {
+  max-width: min(94vw, 390px);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid #405065;
+  background: #19222f;
+  border-radius: 15px;
+  color: #eef4fd;
+}
+.cm-phone #project-settings-dialog h2 {margin: 0 0 4px; font-size: 18px}
+.cm-phone #project-settings-dialog label {align-items: stretch; flex-direction: column; gap: 5px}
+.cm-phone #project-settings-dialog :is(input, select) {width: 100%; font-size: 16px; min-height: 44px}
+.cm-phone #project-settings-dialog button {
+  border: 0;
+  background: #253549;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: #eef4fd;
+}
+.cm-phone #project-settings-dialog button[type="submit"] {background: #2164a7}
+@container (max-width: 335px) {
+  .cm-phone .phone-menu-grid button {font-size: 13px; padding: 7px; gap: 6px}
+  .cm-phone .phone-menu-grid button svg {width: 18px; height: 18px}
+}

@@ -4,7 +4,9 @@ const IMAGE_MIME = /^image\/(png|jpeg|webp)$/;
 export function installImportedStructureUI(store, runtime, ui) {
   store.selection.importedElement ??= null;
   const structures = new Map();
-  const baseMaterials = new Map();
+  // Undo/redo parses fresh meshes under the same persistent source keys.
+  // Cache by runtime node, or the first edit can mutate a shared material.
+  const baseMaterials = new WeakMap();
   const textureLoads = new Map();
 
   const rootObject = rootObjectId => {
@@ -58,18 +60,17 @@ export function installImportedStructureUI(store, runtime, ui) {
     store.emit('importedTransformDiagnostics', { rootObjectId, unresolvedSourceKeys: unresolved });
     return unresolved;
   };
-  const materialKey = (rootObjectId, sourceKey) => `${rootObjectId}:${sourceKey}`;
   const singleMaterialNode = (rootObjectId, sourceKey) => {
     const node = runtimeNode(rootObjectId, sourceKey);
     return node?.isMesh && node.material && !Array.isArray(node.material) ? node : null;
   };
-  const rememberBaseMaterial = (rootObjectId, sourceKey, node) => {
-    const key = materialKey(rootObjectId, sourceKey);
-    if (!baseMaterials.has(key) && node?.material && !Array.isArray(node.material)) baseMaterials.set(key, node.material);
-    return baseMaterials.get(key) || null;
+  const rememberBaseMaterial = node => {
+    if (!node?.material || Array.isArray(node.material)) return null;
+    if (!baseMaterials.has(node)) baseMaterials.set(node, node.material);
+    return baseMaterials.get(node);
   };
-  const ensureLocalMaterial = (rootObjectId, sourceKey, node) => {
-    const base = rememberBaseMaterial(rootObjectId, sourceKey, node);
+  const ensureLocalMaterial = node => {
+    const base = rememberBaseMaterial(node);
     if (!base) return null;
     if (node.material === base) node.material = base.clone();
     return node.material;
@@ -86,13 +87,13 @@ export function installImportedStructureUI(store, runtime, ui) {
     const resolved = new Set(descriptors.map(item => item.sourceKey));
     for (const descriptor of descriptors) {
       const node = singleMaterialNode(rootObjectId, descriptor.sourceKey);
-      if (node) rememberBaseMaterial(rootObjectId, descriptor.sourceKey, node);
+      if (node) rememberBaseMaterial(node);
     }
     for (const [sourceKey, value] of Object.entries(materialMap(rootObjectId))) {
       if (!resolved.has(sourceKey)) continue;
       const node = singleMaterialNode(rootObjectId, sourceKey);
       if (!node) continue;
-      const material = ensureLocalMaterial(rootObjectId, sourceKey, node);
+      const material = ensureLocalMaterial(node);
       if (material) applyMaterialValue(material, value);
     }
     const unresolved = Object.keys(materialMap(rootObjectId)).filter(sourceKey => !resolved.has(sourceKey));
@@ -132,7 +133,7 @@ export function installImportedStructureUI(store, runtime, ui) {
       const sourceKey = descriptor.sourceKey;
       const node = singleMaterialNode(rootObjectId, sourceKey);
       if (!node) continue;
-      const base = rememberBaseMaterial(rootObjectId, sourceKey, node);
+      const base = rememberBaseMaterial(node);
       const assetId = textureMap(rootObjectId)[sourceKey]?.baseColor;
       if (!assetId) {
         if (base && node.material !== base) { node.material.map = base.map || null; node.material.needsUpdate = true; }
@@ -140,7 +141,7 @@ export function installImportedStructureUI(store, runtime, ui) {
       }
       const asset = textureAsset(assetId);
       if (!asset) { missingAssetIds.push(assetId); if (base && node.material !== base) { node.material.map = base.map || null; node.material.needsUpdate = true; } continue; }
-      const material = ensureLocalMaterial(rootObjectId, sourceKey, node);
+      const material = ensureLocalMaterial(node);
       if (!material) continue;
       loadTexture(asset, 'baseColor', base?.map).then(texture => {
         if (textureMap(rootObjectId)[sourceKey]?.baseColor !== assetId) return;
@@ -162,7 +163,7 @@ export function installImportedStructureUI(store, runtime, ui) {
       const sourceKey = descriptor.sourceKey;
       const node = singleMaterialNode(rootObjectId, sourceKey);
       if (!node) continue;
-      const base = rememberBaseMaterial(rootObjectId, sourceKey, node);
+      const base = rememberBaseMaterial(node);
       const assetId = textureMap(rootObjectId)[sourceKey]?.normalMap;
       if (!assetId) {
         if (base && node.material !== base) { node.material.normalMap = base.normalMap || null; node.material.needsUpdate = true; }
@@ -174,7 +175,7 @@ export function installImportedStructureUI(store, runtime, ui) {
         if (base && node.material !== base) { node.material.normalMap = base.normalMap || null; node.material.needsUpdate = true; }
         continue;
       }
-      const material = ensureLocalMaterial(rootObjectId, sourceKey, node);
+      const material = ensureLocalMaterial(node);
       if (!material) continue;
       loadTexture(asset, 'normalMap', base?.normalMap).then(texture => {
         if (textureMap(rootObjectId)[sourceKey]?.normalMap !== assetId) return;
@@ -343,7 +344,6 @@ export function installImportedStructureUI(store, runtime, ui) {
 
   const clearForRoot = rootObjectId => {
     structures.delete(rootObjectId);
-    for (const key of [...baseMaterials.keys()]) if (key.startsWith(`${rootObjectId}:`)) baseMaterials.delete(key);
     if (store.selection.importedElement?.rootObjectId === rootObjectId) store.selection.importedElement = null;
   };
 
@@ -351,7 +351,7 @@ export function installImportedStructureUI(store, runtime, ui) {
     structures.set(rootObjectId, descriptors.map(item => ({ ...item })));
     for (const descriptor of descriptors) {
       const node = singleMaterialNode(rootObjectId, descriptor.sourceKey);
-      if (node) rememberBaseMaterial(rootObjectId, descriptor.sourceKey, node);
+      if (node) rememberBaseMaterial(node);
     }
     applyTransforms(rootObjectId);
     applyVisibility(rootObjectId);
@@ -565,7 +565,7 @@ export function installImportedStructureUI(store, runtime, ui) {
   store.subscribe(event => {
     if (event.type === 'selectionChanged') { restoreInspectorEditability(); queueMicrotask(syncImportedTransformSelection); }
     if (event.type === 'externalImportedStructure') register(event.objectId, event.descriptors || []);
-    if (event.type === 'projectLoaded') { structures.clear(); baseMaterials.clear(); textureLoads.clear(); }
+    if (event.type === 'projectLoaded') { structures.clear(); textureLoads.clear(); }
     if (['projectChanged','projectLoaded'].includes(event.type)) queueMicrotask(() => { for (const rootObjectId of structures.keys()) { applyTransforms(rootObjectId); applyVisibility(rootObjectId); applyMaterials(rootObjectId); applyTextures(rootObjectId); applyNormalMaps(rootObjectId); } syncImportedTransformSelection(); ui.render(); });
   });
 

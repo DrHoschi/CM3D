@@ -1,5 +1,6 @@
-import { installPartEditor } from './ui/imported-pivot.js';
-import { AppStore } from './application/store.js';
+import { installPhoneEditor } from './ui/phone.js';
+import { installPartEditor } from './ui/imported-pivot.js?v=3.2';
+import { AppStore } from './application/store.js?v=3.2';
 import { createExtrudeFromSketch, installExtrudeSourceReferenceSync } from './application/extrude.js';
 import { installFeatureDependencyProjection } from './application/feature-dependency-structure.js';
 import { installSketchMutationContract } from './application/sketch-mutation.js';
@@ -10,7 +11,7 @@ import { installGenericEndpointConnectivityContract } from './application/sketch
 import { installSketchConnectivityCommands } from './application/sketch-connectivity-commands.js';
 import { sharedLibraryRegistry } from './application/library-runtime.js';
 import { getSketchElement, getSketchPoint } from './model/sketch-topology.js';
-import { ThreeRuntime } from './runtime-three/runtime.js';
+import { ThreeRuntime } from './runtime-three/runtime.js?v=3.2';
 import { installExtrudeRuntime } from './runtime-three/extrude.js';
 import { installRevolveRuntime } from './runtime-three/revolve.js';
 import { installGltfInterchange } from './runtime-three/gltf-interchange.js';
@@ -42,14 +43,14 @@ import { installRecentProjects } from './ui/recent-projects.js';
 import { installProjectSettings } from './ui/project-settings.js';
 import { installCameraObjectPreview } from './ui/camera-object-preview.js';
 import { installInspectorDiagnostics } from './ui/inspector-diagnostics.js';
-import { installImportedStructureUI } from './ui/imported-structure.js';
+import { installImportedStructureUI } from './ui/imported-structure.js?v=3.2';
 import { resolveStableReference, ReferenceState } from './application/stable-reference.js';
 import { installProfilePathSelectionProjection } from './ui/profile-path-selection.js';
 import { installProfilePathIdentityRegistrationLifecycle } from './application/profile-path-identity-registration.js';
 
 // Sketch engine baseline and public editor version have independent lifecycles.
 const BUILD_ID = 'WD-21G.1';
-const EDITOR_VERSION = 'V3.1';
+const EDITOR_VERSION = 'V3.2';
 const applyBuildIdentity = (BUILD_ID = EDITOR_VERSION) => { document.title = `CyberMotion 3D – ${BUILD_ID}`; const buildLabel = document.querySelector('.brand small'); if (buildLabel) buildLabel.textContent = BUILD_ID; };
 const store = new AppStore();
 const extrudeSourceReferenceSync = installExtrudeSourceReferenceSync(store);
@@ -87,5 +88,6 @@ const profilePathSelection=installProfilePathSelectionProjection(store,runtime,a
 const sketchConnectivityCommands=installSketchConnectivityCommands(store); const sketchConnectivityActions=installSketchConnectivityActions(store); const sketchGizmo=installSketchGizmo(store,runtime); const featureOperationsTree=installFeatureOperationsTree(store,appUI); const featureDependencyStructureUI=installFeatureDependencyStructureUI(store,appUI); const featureParametersInspector=installFeatureParametersInspector(store,appUI); const objectVisibility=installObjectVisibility(store,runtime,appUI); const objectLocking=installObjectLocking(store,runtime,appUI); const objectTreeScalability=installObjectTreeScalability(store,appUI); const objectTreeReparentDnD=installObjectTreeReparentDnD(store,appUI); const projectLifecycle=installProjectLifecycle(store,appUI); const recentProjects=installRecentProjects(store,appUI); const projectSettings=installProjectSettings(store,appUI); const cameraObjectPreview=installCameraObjectPreview(store,runtime,appUI); const inspectorDiagnostics=installInspectorDiagnostics(store,runtime,appUI);
 installPartEditor(store,runtime,appUI,importedStructureUI);
 applyBuildIdentity();
+installPhoneEditor(store, runtime, appUI, importedStructureUI, gltfInterchange, EDITOR_VERSION);
 const focusButton=document.querySelector('#focus-selection'); const syncFocusButton=()=>{if(focusButton)focusButton.disabled=!store.getObject(store.selection.activeObjectId);}; if(focusButton){focusButton.onclick=null;focusButton.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!store.getObject(store.selection.activeObjectId))return;runtime.focusSelection();});} store.subscribe(event=>{if(['selectionChanged','projectChanged','projectLoaded','objectCreated'].includes(event.type))syncFocusButton();}); syncFocusButton();
 window.cm3d={store,runtime,gltfInterchange,viewportReferenceSystem,extrudeSourceReferenceSync,featureDependencyProjection,sketchMutationContract,genericSketchElementMutationContract,sketchArcCreationContract,sketchSplineCreationContract,genericEndpointConnectivityContract,sketchCircleIntegration,sketchArcIntegration,sketchSplineIntegration,sketchMultiSelection,profilePathIdentityRegistrationLifecycle,profilePathSelection,sketchConnectivityCommands,sketchConnectivityActions,sketchGizmo,featureOperationsTree,featureDependencyStructureUI,featureParametersInspector,objectVisibility,objectLocking,objectTreeScalability,objectTreeReparentDnD,projectLifecycle,recentProjects,projectSettings,cameraObjectPreview,inspectorDiagnostics,importedStructureUI,materialPanel,sketchLibraryPanel,objectLibraryPanel,assemblyLibraryPanel,libraryRegistry:sharedLibraryRegistry,buildId:EDITOR_VERSION,sketchBuildId:BUILD_ID};

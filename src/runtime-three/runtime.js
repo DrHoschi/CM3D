@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PhoneViewport } from './phone-viewport.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { resolveSketchPlaneBinding } from '../application/sketch-plane-binding.js';
@@ -27,8 +28,13 @@ export class ThreeRuntime {
     this.orbit=new OrbitControls(this.camera,this.renderer.domElement);this.orbit.enableDamping=true;this.orbit.target.set(0,0.5,0);this.orbit.minDistance=0.0000001;this.orbit.maxDistance=100000000;
     this.transform=new TransformControls(this.camera,this.renderer.domElement);this.scene.add(this.transform.getHelper());this.applyToolSettings();
     this.transform.addEventListener('mouseDown',()=>{this.dragBefore=this.store.snapshot();});
-    this.transform.addEventListener('dragging-changed',e=>{this.orbit.enabled=!e.value;if(!e.value)this.commitTransform(true);});
-    this.transform.addEventListener('objectChange',()=>this.commitTransform(false));
+    this.transform.addEventListener('dragging-changed', e => {
+      this.orbit.enabled = !e.value;
+      if (e.value) this.dragChanged = false;
+      else if (this.dragChanged || !this.phone.active) this.commitTransform(true);
+      else this.dragBefore = null;
+    });
+    this.transform.addEventListener('objectChange',()=>{this.dragChanged=true;this.commitTransform(false);});
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();
     this.scene.add(new THREE.HemisphereLight(0xffffff,0x3b4450,2.2));const key=new THREE.DirectionalLight(0xffffff,2.5);key.position.set(5,8,4);this.scene.add(key);
     this.grid=new THREE.GridHelper(20,20,0x4d5560,0x2d3239);this.grid.position.set(0,0,0);this.scene.add(this.grid);
@@ -41,6 +47,7 @@ export class ThreeRuntime {
       if(event.type==='focusRequested')this.focusSelection();
       if(['projectChanged','projectLoaded'].includes(event.type)&&this.sketchInput.enabled&&!this.store.getObject(this.sketchInput.sketchId))this.disableSketchInput();
     });
+    this.phone = new PhoneViewport(this);
     this.resize();this.rebuild();this.animate();
   }
   setFixedView(name){const preset=FIXED_VIEWS[name];if(!preset)return false;const target=this.orbit.target.clone();const distance=Math.max(this.camera.position.distanceTo(target),0.000001);this.camera.up.copy(preset.up);this.camera.position.copy(target).addScaledVector(preset.direction,distance);this.camera.lookAt(target);this.updateCameraRange();this.updateGrid();this.orbit.update();this.store.emit('fixedViewCompleted',{view:name});return true;}
@@ -70,18 +77,41 @@ export class ThreeRuntime {
   syncSelection(){if(this.sketchInput.enabled){this.transform.detach();return;}const id=this.store.selection.activeObjectId,node=id?this.objectMap.get(id):null,object=id?this.store.getObject(id):null;if(node&&!(object?.type==='sketch'&&object.data?.planeRef))this.transform.attach(node);else this.transform.detach();}
   commitTransform(finalCommit){const node=this.transform.object;if(!node)return;const id=node.userData.cm3dObjectId,o=this.store.getObject(id);if(!o)return;o.transform.position={x:node.position.x,y:node.position.y,z:node.position.z};o.transform.rotation={x:node.quaternion.x,y:node.quaternion.y,z:node.quaternion.z,w:node.quaternion.w};o.transform.scale={x:node.scale.x,y:node.scale.y,z:node.scale.z};this.store.touch();if(finalCommit&&this.dragBefore){this.store.pushHistory(this.dragBefore,`Transform ${this.store.toolMode}`);this.dragBefore=null;}this.store.emit('objectChanged',{objectId:id});}
   pointerFromEvent(event){const rect=this.renderer.domElement.getBoundingClientRect();this.pointer.x=((event.clientX-rect.left)/rect.width)*2-1;this.pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;this.raycaster.setFromCamera(this.pointer,this.camera);}
-  handlePointerDown(event){if(this.sketchInput.enabled){event.preventDefault();this.handleSketchInput(event);return;}this.pick(event);}
-  handlePointerMove(event){if(!this.sketchInput.enabled)return;const p=this.sketchLocalPoint(event);if(!p)return;if(this.sketchInput.mode==='line'&&this.sketchInput.start)this.updateSketchPreview([this.sketchInput.start,p]);if(this.sketchInput.mode==='rectangle'&&this.sketchInput.start)this.updateRectanglePreview(this.sketchInput.start,p);if(this.sketchInput.mode==='polygon'&&this.sketchInput.vertices.length)this.updateSketchPreview([...this.sketchInput.vertices,p]);}
+  handlePointerDown(event){if(this.sketchInput.enabled){event.preventDefault();this.handleSketchInput(event);return;}if(this.phone.active)this.phone.down(event);else this.pick(event);}
+  handlePointerMove(event){if(!this.sketchInput.enabled)return this.phone.move(event);const p=this.sketchLocalPoint(event);if(!p)return;if(this.sketchInput.mode==='line'&&this.sketchInput.start)this.updateSketchPreview([this.sketchInput.start,p]);if(this.sketchInput.mode==='rectangle'&&this.sketchInput.start)this.updateRectanglePreview(this.sketchInput.start,p);if(this.sketchInput.mode==='polygon'&&this.sketchInput.vertices.length)this.updateSketchPreview([...this.sketchInput.vertices,p]);}
   pick(event){if(this.transform.dragging)return;this.pointerFromEvent(event);const hits=this.raycaster.intersectObjects(this.pickables,false);this.store.select(hits[0]?.object?.userData?.cm3dObjectId??null);}
   sketchLocalPoint(event){const node=this.objectMap.get(this.sketchInput.sketchId);if(!node)return null;node.updateWorldMatrix(true,false);this.pointerFromEvent(event);const origin=node.getWorldPosition(new THREE.Vector3());const normal=new THREE.Vector3(0,0,1).transformDirection(node.matrixWorld);const plane=new THREE.Plane().setFromNormalAndCoplanarPoint(normal,origin);const world=new THREE.Vector3();if(!this.raycaster.ray.intersectPlane(plane,world))return null;const local=node.worldToLocal(world.clone());return{x:local.x,y:local.y};}
   handleSketchInput(event){const p=this.sketchLocalPoint(event);if(!p)return;const mode=this.sketchInput.mode;if(mode==='line'){if(!this.sketchInput.start){this.sketchInput.start=p;this.updateSketchPreview([p,p]);return;}const start=this.sketchInput.start;if(start.x===p.x&&start.y===p.y)return;const result=this.store.addSketchSegment(this.sketchInput.sketchId,start,p);this.sketchInput.start=null;this.clearSketchPreview();if(result)this.store.emit('sketchSegmentCreated',{sketchId:this.sketchInput.sketchId,...result});return;}if(mode==='rectangle'){if(!this.sketchInput.start){this.sketchInput.start=p;this.updateRectanglePreview(p,p);return;}const start=this.sketchInput.start;const result=this.store.addSketchRectangle(this.sketchInput.sketchId,start,p);this.sketchInput.start=null;this.clearSketchPreview();if(result)this.store.emit('sketchRectangleCreated',{sketchId:this.sketchInput.sketchId,...result});return;}if(mode==='polygon'){const last=this.sketchInput.vertices.at(-1);if(last&&last.x===p.x&&last.y===p.y)return;this.sketchInput.vertices.push(p);this.updateSketchPreview(this.sketchInput.vertices);this.store.emit('sketchPolygonPointAdded',{sketchId:this.sketchInput.sketchId,count:this.sketchInput.vertices.length});}}
   updateRectanglePreview(a,b){const points=[a,{x:b.x,y:a.y},b,{x:a.x,y:b.y},a];this.updateSketchPreview(points);}
   updateSketchPreview(points){const node=this.objectMap.get(this.sketchInput.sketchId);if(!node||!points?.length)return;this.clearSketchPreview();const geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p.x,p.y,0)));const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({color:0xffffff,dashSize:0.05,gapSize:0.03}));line.computeLineDistances();line.userData.cm3dSketchPreview=true;node.add(line);this.sketchInput.preview=line;}
   clearSketchPreview(){const line=this.sketchInput?.preview;if(!line)return;line.parent?.remove(line);line.geometry?.dispose?.();line.material?.dispose?.();this.sketchInput.preview=null;}
-  focusSelection(){const selectedElement=this.store.selection.sketchElement;const id=selectedElement?.sketchId??this.store.selection.activeObjectId;const node=id?this.objectMap.get(id):null;if(!node)return;node.updateWorldMatrix(true,true);let focusNode=node;if(selectedElement){let matched=null;node.traverse(child=>{if(matched)return;const meta=child.userData?.cm3dSketchElement;if(meta?.sketchId===selectedElement.sketchId&&meta?.kind===selectedElement.kind&&meta?.elementId===selectedElement.elementId)matched=child;});if(matched)focusNode=matched;}const box=new THREE.Box3().setFromObject(focusNode);if(box.isEmpty())box.setFromCenterAndSize(focusNode.getWorldPosition(new THREE.Vector3()),new THREE.Vector3(1,1,1));const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),maxSize=Math.max(size.x,size.y,size.z,0.0000001);const fov=THREE.MathUtils.degToRad(this.camera.fov),distance=Math.max(maxSize/(2*Math.tan(fov/2))*1.6,0.000001);const direction=this.camera.position.clone().sub(this.orbit.target);if(direction.lengthSq()<1e-20)direction.set(1,0.75,1);direction.normalize();this.orbit.target.copy(center);this.camera.position.copy(center).addScaledVector(direction,distance);this.updateCameraRange();this.updateGrid();this.orbit.update();this.store.emit('focusCompleted',{objectId:id});}
+  focusSelection(){const selectedElement=this.store.selection.sketchElement;const id=selectedElement?.sketchId??this.store.selection.activeObjectId;const node=id?this.objectMap.get(id):null;if(!node)return;node.updateWorldMatrix(true,true);let focusNode=node;if(selectedElement){let matched=null;node.traverse(child=>{if(matched)return;const meta=child.userData?.cm3dSketchElement;if(meta?.sketchId===selectedElement.sketchId&&meta?.kind===selectedElement.kind&&meta?.elementId===selectedElement.elementId)matched=child;});if(matched)focusNode=matched;}
+    else if (this.phone.active) focusNode = this.phone.selectedNode() ?? node;
+    this.focusNode(focusNode,id);
+  }
+  focusScene(){this.focusNode(this.modelRoot,null);}
+  focusNode(focusNode,id){
+    focusNode.updateWorldMatrix(true,true);
+    const box=new THREE.Box3().setFromObject(focusNode);if(box.isEmpty())box.setFromCenterAndSize(focusNode.getWorldPosition(new THREE.Vector3()),new THREE.Vector3(1,1,1));
+    if (this.phone.active) {
+      this.resize();
+      this.phone.fit(box);
+      this.updateCameraRange();
+      this.updateGrid();
+      if (id) this.store.emit('focusCompleted',{objectId:id});
+      return;
+    }
+    const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),maxSize=Math.max(size.x,size.y,size.z,0.0000001);const fov=THREE.MathUtils.degToRad(this.camera.fov),distance=Math.max(maxSize/(2*Math.tan(fov/2))*1.6,0.000001);const direction=this.camera.position.clone().sub(this.orbit.target);if(direction.lengthSq()<1e-20)direction.set(1,0.75,1);direction.normalize();this.orbit.target.copy(center);this.camera.position.copy(center).addScaledVector(direction,distance);this.updateCameraRange();this.updateGrid();this.orbit.update();this.store.emit('focusCompleted',{objectId:id});}
   sceneRadius(){const box=new THREE.Box3().setFromObject(this.modelRoot);if(box.isEmpty())return 1;const sphere=box.getBoundingSphere(new THREE.Sphere());return Math.max(sphere.radius,0.0000001);}
   updateCameraRange(){const distance=Math.max(this.camera.position.distanceTo(this.orbit.target),0.0000001),radius=this.sceneRadius();const near=Math.max(0.000000001,Math.min(distance,radius)/10000),far=Math.max(1000,distance*10000,radius*1000);if(Math.abs(this.camera.near-near)/near>0.01||Math.abs(this.camera.far-far)/far>0.01){this.camera.near=near;this.camera.far=far;this.camera.updateProjectionMatrix();}}
   updateGrid(){const distance=Math.max(this.camera.position.distanceTo(this.orbit.target),0.0000001);const step=Math.pow(10,Math.floor(Math.log10(distance/8)));if(step!==this.lastGridStep){this.grid.scale.setScalar(step);this.lastGridStep=step;}this.grid.position.set(0,0,0);}
-  resize(){const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
-  animate(){requestAnimationFrame(()=>this.animate());this.orbit.update();this.updateCameraRange();this.updateGrid();this.renderer.render(this.scene,this.camera);}
+  resize(){const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);if (this.width!==w || this.height!==h) {
+      this.width=w;this.height=h;
+      this.renderer.setSize(w,h,false);
+      this.camera.aspect=w/h;
+      this.camera.updateProjectionMatrix();
+    }
+    this.phone.resize(w,h);
+  }
+  animate(){requestAnimationFrame(()=>this.animate());this.orbit.update();this.updateCameraRange();this.updateGrid();this.phone.update();this.renderer.render(this.scene,this.camera);}
 }

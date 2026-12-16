@@ -2,15 +2,18 @@
 <html lang="de">
 <head>
   <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>CyberMotion 3D – V3.1</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>CyberMotion 3D – V3.2</title>
   <link rel="stylesheet" href="./styles.css"/>
+  <link rel="stylesheet" href="./src/ui/phone.css"/>
+  <link rel="stylesheet" href="./src/ui/phone-material.css"/>
+  <link rel="stylesheet" href="./src/ui/phone-menu.css"/>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header class="app-header">
   <div class="topbar">
-    <div class="brand"><span class="icon-tile brand-icon"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#app-logo"></use></svg></span><span>CyberMotion 3D</span><small>V3.1</small></div>
+    <div class="brand"><span class="icon-tile brand-icon"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#app-logo"></use></svg></span><span>CyberMotion 3D</span><small>V3.2</small></div>
     <nav class="menu-strip" aria-label="Hauptmenü">
       <div class="menu-group"><button class="menu-button" data-menu-toggle="new-menu"><span class="icon-tile"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#new-project"></use></svg></span><span>Neu</span><span class="chevron">▾</span></button><div id="new-menu" class="menu-popover" hidden>
         <button id="new-project" class="menu-item"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#new-project"></use></svg><span>Neues Projekt</span></button>
@@ -104,6 +107,6 @@
     </form>
   </aside>
 </main>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=3.2"></script>
 </body>
 </html>

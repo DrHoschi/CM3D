@@ -102,7 +102,7 @@ export function installPartEditor(store, runtime, ui, imported) {
     return {position, rotation, parentQ, world};
   }
 
-  function edit(group, axis, value) {
+  function edit(group, axis, value, proportional = false) {
     const part = current();
     if (!part || part.locked) return;
     if (!Number.isFinite(value) || (group === 's' && Math.abs(value) < 1e-9)) {
@@ -118,7 +118,10 @@ export function installPartEditor(store, runtime, ui, imported) {
       rotation[axis] = MathUtils.degToRad(value);
       node.quaternion.setFromEuler(rotation).premultiply(parentQ.invert()).normalize();
     }
-    if (group === 's') node.scale[axis] = value;
+    if (group === 's') {
+      if (proportional) node.scale.multiplyScalar(value / node.scale[axis]);
+      else node.scale[axis] = value;
+    }
     if (world) node.parent.worldToLocal(position);
     node.position.copy(position).sub(offset(point,node.scale,node.quaternion));
     node.updateMatrix();
@@ -177,5 +180,5 @@ export function installPartEditor(store, runtime, ui, imported) {
     sync();
     if (store.selection.importedElement && !runtime.sketchInput.enabled) imported.syncImportedTransformSelection();
   };
-  ui.partEditor = {target,applyHandle};
+  ui.partEditor = {target,applyHandle,edit,setPoint};
 }

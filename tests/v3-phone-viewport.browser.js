@@ -1,0 +1,61 @@
+// Start with an empty editor at iPhone width, then await import('./tests/v3-phone-viewport.browser.js').
+import { Box3, Vector3 } from 'three';
+import { createSampleFile } from '../src/ui/phone-sample.js';
+
+const { runtime, store, gltfInterchange } = window.cm3d;
+const check = (v, message) => { if (!v) throw Error(message); };
+const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const { camera, orbit, transform, container, renderer } = runtime;
+const buttons = action => document.querySelector('#phone-editor [data-ph="'+action+'"]');
+const fits = node => {
+  const box = new Box3().setFromObject(node);
+  for (const x of [box.min.x,box.max.x]) for (const y of [box.min.y,box.max.y]) for (const z of [box.min.z,box.max.z]) {
+    const point = new Vector3(x,y,z).project(camera);
+    check(Math.max(Math.abs(point.x),Math.abs(point.y)) < 1, 'Object must stay inside the viewport');
+  }
+  check(camera.aspect === container.clientWidth/container.clientHeight,'Camera follows sheet size');
+};
+check(runtime.phone.active && !store.project.scene.rootObjectIds.length,'Start empty at phone width');
+const {objectId} = await gltfInterchange.importFiles([await createSampleFile()]);
+await gltfInterchange.waitForHydration();
+await settle();
+const root = runtime.objectMap.get(objectId);
+const right = root.getObjectByName('Rechts');
+fits(root);
+const center = new Box3().setFromObject(right).getCenter(new Vector3());
+const ndc = center.clone().project(camera);
+const rect = renderer.domElement.getBoundingClientRect();
+runtime.pick({clientX:rect.left+(1+ndc.x)*rect.width/2,clientY:rect.top+(1-ndc.y)*rect.height/2});
+check(store.selection.importedElement?.sourceKey === right.userData.cm3dImportedElement.sourceKey,'Canvas picks a part');
+buttons('pivot').click();
+await settle();
+fits(root);
+check(!transform.enabled && runtime.phone.marker.visible,'Read-only pivot guide');
+document.querySelector('[data-preset="center"]').click();
+buttons('focus').click();
+await settle();
+check(orbit.target.distanceTo(center)<1e-6,'Focus actual mesh, independent of virtual pivot');
+fits(right);
+runtime.setFixedView('front');
+camera.position.lerp(orbit.target,0.82);
+orbit.update();
+buttons('prev').click();
+await settle();
+check(Math.abs(orbit.target.x+0.5)<1e-6,'Reveal a completely offscreen part');
+buttons('fit').click();
+await settle();
+const previous = camera.position.clone();
+buttons('next').click();
+await settle();
+check(camera.position.distanceTo(previous)<1e-6,'Preserve camera when both parts fit');
+buttons('move').click();
+await settle();
+check(transform.enabled && !runtime.phone.marker.visible,'Moving is interactive');
+buttons('fit').click();
+await settle();
+fits(root);
+buttons('material').click();
+await settle();
+check(!transform.enabled && !transform.getHelper().visible,'Unobstructed material view');
+fits(root);
+console.log('PASS phone viewport, part selection, pivot, framing, transform gating and resizing');
