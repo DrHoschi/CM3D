@@ -234,3 +234,77 @@
 #material-fields .uv-count { grid-template-columns: 32px minmax(0, 1fr) 32px; }
 #material-fields .uv-count button { font-size: 17px; }
 #material-fields .uv-direction button[data-toggle] { gap: 4px; padding-inline: 1px; }
+
+.phone-material .pm-tabs:has([data-maps-tab=pbr]:not([hidden])) {
+  grid-template-columns: 1fr .76fr 1.3fr 1.04fr;
+}
+.phone-material .pm-tabs button { padding: 2px 3px; }
+.cm-phone .ph-material:has([data-maps-tab=pbr][aria-pressed=true]) { padding-block: 4px; }
+.pbr-panel[hidden], .pbr-panel [hidden] { display: none !important; }
+.pbr-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.pbr-row { background: #233143; border-radius: 11px; }
+.pbr-actions { display: flex; align-items: center; }
+.pbr-panel .pbr-actions button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  background: none;
+  color: #97d2ff;
+  padding: 0;
+  font-size: 13px;
+}
+.pbr-panel .pbr-actions button:active { background: #305274; }
+.pbr-panel .pbr-actions .pbr-file {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  text-align: left;
+}
+.pbr-panel canvas { width: 36px; height: 36px; border-radius: 6px; background: #172436; }
+.pbr-label { font-weight: 650; color: #f0f7ff; font-size: 14px; }
+.pbr-label em { font-size: 12px; font-style: normal; font-weight: 500; color: #bdd9f0; }
+.pbr-label small {
+  display: block;
+  margin-top: 2px;
+  color: #b6c8db;
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pbr-panel .pbr-actions .pbr-reset {
+  display: grid;
+  place-items: center;
+  border-left: 1px solid #405268;
+  border-radius: 0 11px 11px 0;
+}
+.pbr-panel .pbr-strength {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  margin: 0;
+}
+.pbr-strength output { text-align: right; color: #d7ebff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pbr-panel .pbr-strength input[type=range] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  height: 32px;
+  touch-action: pan-y;
+  accent-color: #51aaff;
+  border: none;
+  background: transparent;
+}
+.pbr-panel p { margin: 4px 5px 8px; font-size: 12px; line-height: 1.4; color: #b6c8db; }
+#material-fields .pbr-panel { min-width: 0; border-top: 1px solid #39485c; padding-top: 8px; }
+#material-fields .pbr-panel::before { content: 'PBR-Texturen'; font-size: 13px; font-weight: 600; color: #c3d6e8; }
+#material-fields .pbr-panel .pbr-file { gap: 5px; padding-right: 5px; }
+#material-fields .pbr-label { font-size: 12px; }
+#material-fields .pbr-panel b { font-size: 12px; }

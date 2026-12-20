@@ -1,6 +1,6 @@
 import { createTransforms } from './phone-transform.js?v=3.3';
 import { createPhoneMenu } from './phone-menu.js';
-import { createPhoneMaterial } from './phone-material.js?v=3.4.3';
+import { createPhoneMaterial } from './phone-material.js?v=3.4.4';
 
 const tools={move:'Bewegen',rotate:'Drehen',scale:'Größe',pivot:'Drehpunkt',material:'Material'};
 const secondary={menu:'Menü',tree:'Objektbaum',inspector:'Inspector',views:'Ansicht'};

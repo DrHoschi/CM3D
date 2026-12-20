@@ -1,4 +1,5 @@
-import { installLinkedTextures } from '../runtime-three/linked-textures.js?v=3.4.3';
+import { installPbrMaps, mappingSource } from '../runtime-three/pbr-maps.js?v=3.4.4';
+import { installLinkedTextures } from '../runtime-three/linked-textures.js?v=3.4.4';
 import { createImportedTree } from './imported-tree.js';
 const IMAGE_MIME = /^image\/(png|jpeg|webp)$/;
 
@@ -85,6 +86,7 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
     if (value.baseColor != null && material.color?.set) material.color.set(value.baseColor);
     if (value.metallic != null && 'metalness' in material) material.metalness = Number(value.metallic);
     if (value.roughness != null && 'roughness' in material) material.roughness = Number(value.roughness);
+    if (value.aoIntensity != null && 'aoMapIntensity' in material) material.aoMapIntensity = Number(value.aoIntensity);
     if (value.opacity != null) { material.opacity = Number(value.opacity); material.transparent = material.opacity < 1; }
     material.needsUpdate = true;
   };
@@ -112,7 +114,12 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
   };
   const loadTexture = (asset, slot, source) => {
     if (!asset?.dataUrl) return Promise.resolve(null);
-    const cacheKey = `${asset.assetId}:${slot}:${source?.uuid || "default"}`;
+    // Match the sampler values, not the UUID. Undo reparses the original GLB
+    // and gives all of its textures new UUIDs. Packed ORM images can share a view.
+    const mapping=source && [source.channel,source.wrapS,source.wrapT,source.rotation,
+      source.magFilter,source.minFilter,source.offset,source.repeat,source.center,source.matrixAutoUpdate,
+      source.matrixAutoUpdate===false?source.matrix?.elements:null];
+    const cacheKey=JSON.stringify([asset.assetId,slot==='baseColor',mapping]);
     const cached = textureLoads.get(cacheKey);
     if (cached?.dataUrl === asset.dataUrl) return cached.promise;
     const promise = import('three').then(THREE => new Promise(resolve => {
@@ -132,6 +139,10 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
     textureLoads.set(cacheKey, { dataUrl: asset.dataUrl, promise });
     return promise;
   };
+  const pbr=installPbrMaps(store,ui,{
+    rootObject,singleMaterialNode,rememberBaseMaterial,ensureLocalMaterial,loadTexture,textureMap,
+    materialMap,textureAsset,linked,imageMime:IMAGE_MIME
+  });
   const applyTextures = rootObjectId => {
     const descriptors = structures.get(rootObjectId) || [];
     const resolved = new Set(descriptors.map(item => item.sourceKey));
@@ -150,7 +161,7 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
       if (!asset) { missingAssetIds.push(assetId); if (base && node.material !== base) { node.material.map = base.map || null; node.material.needsUpdate = true; } continue; }
       const material = ensureLocalMaterial(node);
       if (!material) continue;
-      loadTexture(asset, 'baseColor', base?.map || base?.normalMap).then(texture => {
+      loadTexture(asset, 'baseColor', mappingSource(base,'map')).then(texture => {
         if (singleMaterialNode(rootObjectId,sourceKey)!==node) return;
         if (textureMap(rootObjectId)[sourceKey]?.baseColor !== assetId) return;
         material.map = texture || base?.map || null;
@@ -187,7 +198,7 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
       }
       const material = ensureLocalMaterial(node);
       if (!material) continue;
-      loadTexture(asset, 'normalMap', base?.normalMap || base?.map).then(texture => {
+      loadTexture(asset, 'normalMap', mappingSource(base,'normalMap')).then(texture => {
         if (singleMaterialNode(rootObjectId,sourceKey)!==node) return;
         if (textureMap(rootObjectId)[sourceKey]?.normalMap !== assetId) return;
         material.normalMap = texture || base?.normalMap || null;
@@ -209,7 +220,9 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
     const object = rootObject(rootObjectId);
     const node = singleMaterialNode(rootObjectId, sourceKey);
     if (!object || !node) return { ok: false, message: 'Nur importierte Single-Material-Meshes werden unterstützt.' };
-    if (!['baseColor','metallic','roughness','opacity'].includes(property)) return { ok: false, message: 'Nicht unterstützte Materialeigenschaft.' };
+    if (store.isObjectLocked?.(rootObjectId)) return {ok:false,message:'Die Auswahl ist gesperrt.'};
+    const occlusion=property==='aoIntensity' && !!node.material.aoMap;
+    if (!occlusion && !['baseColor','metallic','roughness','opacity'].includes(property)) return { ok: false, message: 'Nicht unterstützte Materialeigenschaft.' };
     const next = property === 'baseColor' ? value : Number(value);
     if ((property === 'baseColor' && !validColor(next)) || (property !== 'baseColor' && !validUnit(next))) return { ok: false, message: property === 'baseColor' ? 'Ungültige Basisfarbe.' : 'Wert muss zwischen 0 und 1 liegen.' };
     const before = store.snapshot();
@@ -371,6 +384,7 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
     applyMaterials(rootObjectId);
     applyTextures(rootObjectId);
     applyNormalMaps(rootObjectId);
+    pbr.hydrateRoot(rootObjectId);
     store.emit('importedStructureChanged', { rootObjectId });
     ui.render();
   };
@@ -547,7 +561,7 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
     if (event.type === 'selectionChanged') { restoreInspectorEditability(); queueMicrotask(syncImportedTransformSelection); }
     if (event.type === 'externalImportedStructure') register(event.objectId, event.descriptors || []);
     if (event.type === 'projectLoaded') { structures.clear(); textureLoads.clear(); }
-    if (['projectChanged','projectLoaded'].includes(event.type)) queueMicrotask(() => { for (const rootObjectId of structures.keys()) { applyTransforms(rootObjectId); applyVisibility(rootObjectId); applyMaterials(rootObjectId); applyTextures(rootObjectId); applyNormalMaps(rootObjectId); } syncImportedTransformSelection(); ui.render(); });
+    if (['projectChanged','projectLoaded'].includes(event.type)) queueMicrotask(() => { for (const rootObjectId of structures.keys()) { applyTransforms(rootObjectId); applyVisibility(rootObjectId); applyMaterials(rootObjectId); applyTextures(rootObjectId); applyNormalMaps(rootObjectId); pbr.hydrateRoot(rootObjectId); } syncImportedTransformSelection(); ui.render(); });
   });
 
   // Pick after TransformControls has had a chance to start a drag.
@@ -570,5 +584,5 @@ export function installImportedStructureUI(store, runtime, ui, wrapping) {
     };
   }
 
-  return { linked, displayName: ui.importedTree.displayName, localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
+  return { linked, pbr, displayName: ui.importedTree.displayName, localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
 }

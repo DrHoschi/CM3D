@@ -1,4 +1,5 @@
-import { originalUV, originalTiles } from '../runtime-three/linked-textures.js?v=3.4.3';
+import { originalUV, originalTiles } from '../runtime-three/linked-textures.js?v=3.4.4';
+import { pbrSlots } from '../runtime-three/pbr-maps.js?v=3.4.4';
 
 const axes=[
   ['scale','Größe','%',10,400,1,10000],
@@ -123,8 +124,11 @@ export function createAlignmentEditor(store,imported,notify) {
     panel.hidden=!next || !!reason;
     active=panel.hidden?null:next;
     if (!active) return reason;
-    const {map,normalMap}=next.node.material;
-    title.textContent=map && normalMap?'Basisfarbe + Normal Map':map?'Basisfarbe':'Normal Map';
+    const material=next.node.material;
+    const names=[material.map && 'Basisfarbe',material.normalMap && 'Normal Map',
+      ...pbrSlots.map(def=>material[def.map] && def.name)].filter(Boolean);
+    title.textContent=names.length>2?names.length+' Texturen gekoppelt':names.join(' + ');
+    title.title=names.join(' + ');
     if (!gesture) show(linked.get(active.id,active.key));
     return '';
   }

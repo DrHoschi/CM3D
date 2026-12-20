@@ -1,5 +1,5 @@
 import { RepeatWrapping, MirroredRepeatWrapping } from 'three';
-import { installPhoneEditor } from './ui/phone.js?v=3.4.3';
+import { installPhoneEditor } from './ui/phone.js?v=3.4.4';
 import { installPartEditor } from './ui/imported-pivot.js?v=3.3';
 import { AppStore } from './application/store.js?v=3.3';
 import { createExtrudeFromSketch, installExtrudeSourceReferenceSync } from './application/extrude.js';
@@ -15,7 +15,7 @@ import { getSketchElement, getSketchPoint } from './model/sketch-topology.js';
 import { ThreeRuntime } from './runtime-three/runtime.js?v=3.3';
 import { installExtrudeRuntime } from './runtime-three/extrude.js';
 import { installRevolveRuntime } from './runtime-three/revolve.js';
-import { installGltfInterchange } from './runtime-three/gltf-interchange.js?v=3.3';
+import { installGltfInterchange } from './runtime-three/gltf-interchange.js?v=3.4.4';
 import { installViewportReferenceSystem } from './runtime-three/viewport-reference-system.js';
 import { AppUI } from './ui/app.js';
 import { installMaterialPanel } from './ui/material-panel.js';
@@ -44,14 +44,14 @@ import { installRecentProjects } from './ui/recent-projects.js';
 import { installProjectSettings } from './ui/project-settings.js';
 import { installCameraObjectPreview } from './ui/camera-object-preview.js';
 import { installInspectorDiagnostics } from './ui/inspector-diagnostics.js';
-import { installImportedStructureUI } from './ui/imported-structure.js?v=3.4.3';
+import { installImportedStructureUI } from './ui/imported-structure.js?v=3.4.4';
 import { resolveStableReference, ReferenceState } from './application/stable-reference.js';
 import { installProfilePathSelectionProjection } from './ui/profile-path-selection.js';
 import { installProfilePathIdentityRegistrationLifecycle } from './application/profile-path-identity-registration.js';
 
 // Sketch engine baseline and public editor version have independent lifecycles.
 const BUILD_ID = 'WD-21G.1';
-const EDITOR_VERSION = 'V3.4.3';
+const EDITOR_VERSION = 'V3.4.4';
 const applyBuildIdentity = (BUILD_ID = EDITOR_VERSION) => { document.title = `CyberMotion 3D – ${BUILD_ID}`; const buildLabel = document.querySelector('.brand small'); if (buildLabel) buildLabel.textContent = BUILD_ID; };
 const store = new AppStore();
 const extrudeSourceReferenceSync = installExtrudeSourceReferenceSync(store);

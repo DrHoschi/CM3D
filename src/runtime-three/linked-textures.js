@@ -1,4 +1,4 @@
-// The image data stays shared. Each edited part owns just two sampler views
+// The image data stays shared. Each edited part owns its own sampler views
 // and one UV adjustment. Percentage scale describes the visible motif size.
 export const originalUV = Object.freeze({scale:100, rotation:0, offsetU:0, offsetV:0});
 export const originalTiles = Object.freeze({
@@ -7,7 +7,7 @@ export const originalTiles = Object.freeze({
 const defaults=Object.freeze({...originalUV,...originalTiles});
 const keys=Object.keys(defaults);
 const uvKeys=Object.keys(originalUV);
-const slots = ['map','normalMap'];
+const slots = ['map','normalMap','roughnessMap','metalnessMap','aoMap'];
 const same = (a,b) => keys.every(k=>a[k]===b[k]);
 const validCount = n => Number.isInteger(n) && n>=1 && n<=100;
 const valid = t => t && uvKeys.every(k=>Number.isFinite(t[k])) &&

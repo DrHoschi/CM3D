@@ -27,6 +27,45 @@ function externalUrisFromGltfText(text){let json;try{json=JSON.parse(text);}catc
 function safeFileBase(value){const clean=String(value||'cm3d-export').replace(/\.(glb|gltf|obj|stl)$/i,'').replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim();return clean||'cm3d-export';}
 function downloadBlob(blob,fileName){const url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=fileName;anchor.style.display='none';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
+// Work only on the export hierarchy. SkeletonUtils.clone keeps live material
+// references, so copy changed materials before substituting sampler views.
+function preparePbrMaps(root) {
+  const materials=new WeakMap(), views=new WeakMap();
+  function lossless(texture) {
+    // The exporter inherits the encoding of the metallic input when packing G/B.
+    // A JPEG here would blend independent data channels through chroma subsampling.
+    if (texture?.userData.mimeType!=='image/jpeg') return texture;
+    if (!views.has(texture)) {
+      const copy=texture.clone();
+      copy.userData.mimeType='image/png';
+      views.set(texture,copy);
+    }
+    return views.get(texture);
+  }
+  function prepare(material) {
+    if (!material?.isMeshStandardMaterial) return material;
+    if (materials.has(material)) return materials.get(material);
+    const metal=lossless(material.metalnessMap), ao=lossless(material.aoMap);
+    let rough=lossless(material.roughnessMap);
+    // UV1 and KHR_texture_transform can create multiple views of one packed
+    // image. Reuse it instead of discarding its red AO channel and repacking.
+    if (metal && rough && metal.image===rough.image && metal.channel===rough.channel &&
+        metal.flipY===rough.flipY && metal.matrix.equals(rough.matrix)) rough=metal;
+    let result=material;
+    if (metal!==material.metalnessMap || rough!==material.roughnessMap || ao!==material.aoMap) {
+      result=material.clone();
+      result.metalnessMap=metal;
+      result.roughnessMap=rough;
+      result.aoMap=ao;
+    }
+    materials.set(material,result);
+    return result;
+  }
+  root.traverse(node=>{
+    if (node.material) node.material=Array.isArray(node.material)?node.material.map(prepare):prepare(node.material);
+  });
+}
+
 export function installGltfInterchange(runtime,store){
  const pendingHydrations=new Set(),baseCreateNode=runtime.createNode.bind(runtime);const findAsset=assetId=>(store.project.assets||[]).find(asset=>asset?.assetId===assetId)||null;
  async function parseGltfAsset(asset){if(!asset||asset.kind!==GLTF_ASSET_KIND)throw new Error('GLB/GLTF-Asset fehlt oder besitzt einen unbekannten Typ.');const files=Array.isArray(asset.files)?asset.files:[],entry=files.find(file=>normalizePath(file.path||file.name)===normalizePath(asset.entryFile))||files.find(file=>basename(file.name)===basename(asset.entryFile));if(!entry)throw new Error(`GLB/GLTF-Einstiegsdatei fehlt: ${asset.entryFile||'unbekannt'}`);const resolveBundleFile=bundleLookup(files),manager=new THREE.LoadingManager();manager.setURLModifier(url=>{if(isEmbeddedUrl(url))return url;const file=resolveBundleFile(url);if(!file)throw new Error(`Zusatzdatei fehlt: ${normalizePath(url)}. Bitte GLTF und alle referenzierten BIN-/Texturdateien gemeinsam auswählen.`);return file.dataUrl;});const loader=new GLTFLoader(manager);if(asset.format==='glb')return loader.parseAsync(dataUrlToArrayBuffer(entry.dataUrl),'');if(asset.format!=='gltf')throw new Error(`Nicht unterstütztes GLB/GLTF-Format: ${asset.format||'unbekannt'}`);const text=dataUrlToText(entry.dataUrl),missing=externalUrisFromGltfText(text).filter(uri=>!resolveBundleFile(uri));if(missing.length)throw new Error(`GLTF benötigt zusätzliche Datei(en): ${missing.join(', ')}. Bitte gemeinsam mit der GLTF-Datei auswählen.`);return loader.parseAsync(text,'');}
@@ -70,7 +109,7 @@ export function installGltfInterchange(runtime,store){
  }
  function exportClone(scope='scene'){const root=new THREE.Group();root.name=scope==='selection'?'CM3D_Selection_Export':'CM3D_Export';runtime.modelRoot.updateWorldMatrix(true,true);if(scope==='selection'){const ids=selectionRootIds();if(!ids.length)throw new Error('Bitte mindestens ein Objekt für den Auswahl-Export auswählen.');for(const id of ids){const node=runtime.objectMap.get(id);if(node)root.add(cloneAtWorldTransform(node));}}else for(const child of runtime.modelRoot.children)root.add(SkeletonUtils.clone(child));const remove=new Set();root.traverse(node=>{const objectId=node.userData?.cm3dObjectId;if(node.userData?.cm3dSketchPlane||node.userData?.cm3dSketchPreview)remove.add(node);if(objectId&&store.getObject(objectId)?.type==='sketch')remove.add(node);});for(const node of remove)if(node.parent&&!remove.has(node.parent))node.parent.remove(node);root.traverse(node=>{bakeStaticOrigin(node);for(const key of Object.keys(node.userData||{}))if(key.startsWith('cm3d'))delete node.userData[key];});return root;}
  function normalizeExportDescriptor(descriptor={}){const format=String(descriptor.format||'glb').toLowerCase();if(!['glb','gltf','obj','stl'].includes(format))throw new Error(`Unbekanntes Exportformat: ${format}`);const scope=descriptor.scope==='selection'?'selection':'scene',units=descriptor.units||'m',scale=Number(descriptor.scale??1);if(units!=='m'||scale!==1)throw new Error('RB-08 unterstützt aktuell ausschließlich Meter mit Maßstab 1.');return{scope,format,fileName:safeFileBase(descriptor.fileName||store.project.project?.name||'cm3d-export'),units,scale,transformPolicy:descriptor.transformPolicy||'preserve-world-root-transform',hierarchyPolicy:descriptor.hierarchyPolicy||'preserve-descendants',materialPolicy:format==='stl'?'geometry-only':descriptor.materialPolicy||'adapter-supported'};}
- async function exportWithDescriptor(descriptor={}){await waitForHydration();const normalized=normalizeExportDescriptor(descriptor),root=exportClone(normalized.scope);let renderableCount=0;root.traverse(node=>{if(node.isMesh||node.isLine||node.isPoints)renderableCount+=1;});if(!renderableCount)throw new Error('Der Export enthält keine exportierbare 3D-Geometrie.');let blob;if(['glb','gltf'].includes(normalized.format)){const result=await new GLTFExporter().parseAsync(root,{binary:normalized.format==='glb',onlyVisible:true,trs:false,includeCustomExtensions:false});blob=normalized.format==='glb'?new Blob([result],{type:'model/gltf-binary'}):new Blob([typeof result==='string'?result:JSON.stringify(result,null,2)],{type:'model/gltf+json'});}else if(normalized.format==='obj'){const text=new OBJExporter().parse(root);blob=new Blob([text],{type:'text/plain'});}else{const binary=new STLExporter().parse(root,{binary:true});blob=new Blob([binary],{type:'model/stl'});}const fileName=`${normalized.fileName}.${normalized.format}`;downloadBlob(blob,fileName);return{...normalized,fileName,bytes:blob.size,renderableCount};}
+ async function exportWithDescriptor(descriptor={}){await waitForHydration();const normalized=normalizeExportDescriptor(descriptor),root=exportClone(normalized.scope);let renderableCount=0;root.traverse(node=>{if(node.isMesh||node.isLine||node.isPoints)renderableCount+=1;});if(!renderableCount)throw new Error('Der Export enthält keine exportierbare 3D-Geometrie.');let blob;if(['glb','gltf'].includes(normalized.format)){preparePbrMaps(root);const result=await new GLTFExporter().parseAsync(root,{binary:normalized.format==='glb',onlyVisible:true,trs:false,includeCustomExtensions:false});blob=normalized.format==='glb'?new Blob([result],{type:'model/gltf-binary'}):new Blob([typeof result==='string'?result:JSON.stringify(result,null,2)],{type:'model/gltf+json'});}else if(normalized.format==='obj'){const text=new OBJExporter().parse(root);blob=new Blob([text],{type:'text/plain'});}else{const binary=new STLExporter().parse(root,{binary:true});blob=new Blob([binary],{type:'model/stl'});}const fileName=`${normalized.fileName}.${normalized.format}`;downloadBlob(blob,fileName);return{...normalized,fileName,bytes:blob.size,renderableCount};}
  const exportScene=options=>exportWithDescriptor(options);
  return{importFiles,importInterchangeFile,exportScene,exportWithDescriptor,normalizeExportDescriptor,waitForHydration,objectType:EXTERNAL_GLTF_TYPE,assetKind:GLTF_ASSET_KIND,interchangeObjectType:EXTERNAL_INTERCHANGE_TYPE,interchangeAssetKind:INTERCHANGE_ASSET_KIND};
 }
