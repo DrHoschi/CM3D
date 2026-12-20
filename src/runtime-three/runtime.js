@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PhoneViewport } from './phone-viewport.js';
+import { PhoneViewport } from './phone-viewport.js?v=3.3';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { resolveSketchPlaneBinding } from '../application/sketch-plane-binding.js';
@@ -18,6 +18,35 @@ const SKETCH_PLANE_ROTATION={
   side:new THREE.Quaternion().setFromEuler(new THREE.Euler(0,Math.PI/2,0,'XYZ'))
 };
 
+// Use one factor for the entire drag, relative to the original dimensions.
+function proportionalDrag(control, start, width, height) {
+  const {axis, object, pointStart, pointEnd, scaleSnap, worldPositionStart, camera} = control;
+  if (!axis || !object) return;
+  let ratio;
+  if (axis.length === 1) {
+    const key = axis.toLowerCase();
+    ratio = object.scale[key] / start[key];
+  } else {
+    // Measure the movement in screen pixels. Starting right on the pivot
+    // makes Three's default end-distance / start-distance ratio unbounded.
+    const project = point => point.clone().add(worldPositionStart).project(camera);
+    const from = project(pointStart), to = project(pointEnd);
+    const dx = (to.x-from.x)*width/2, dy = (to.y-from.y)*height/2;
+    // Centre handle grows right/up and shrinks left/down. For a plane
+    // handle, moving away from its pivot increases size in every axis.
+    let delta = dx+dy;
+    if (axis !== 'XYZ') {
+      const pivot = worldPositionStart.clone().project(camera);
+      const radius = p => Math.hypot((p.x-pivot.x)*width/2,(p.y-pivot.y)*height/2);
+      delta = radius(to)-radius(from);
+    }
+    ratio = 2 ** (delta/100);
+    if (scaleSnap) ratio = Math.round(ratio / scaleSnap) * scaleSnap || scaleSnap;
+  }
+  // Never apply a singular transformation when crossing the pivot.
+  object.scale.copy(start).multiplyScalar(Number.isFinite(ratio) ? Math.max(Math.abs(ratio), 1e-6) : 1);
+}
+
 export class ThreeRuntime {
   constructor(container,store){
     this.container=container;this.store=store;this.objectMap=new Map();this.pickables=[];this.dragBefore=null;this.lastGridStep=null;this.sketchInput={enabled:false,mode:null,sketchId:null,start:null,vertices:[],preview:null};
@@ -27,21 +56,33 @@ export class ThreeRuntime {
     this.renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.container.appendChild(this.renderer.domElement);
     this.orbit=new OrbitControls(this.camera,this.renderer.domElement);this.orbit.enableDamping=true;this.orbit.target.set(0,0.5,0);this.orbit.minDistance=0.0000001;this.orbit.maxDistance=100000000;
     this.transform=new TransformControls(this.camera,this.renderer.domElement);this.scene.add(this.transform.getHelper());this.applyToolSettings();
-    this.transform.addEventListener('mouseDown',()=>{this.dragBefore=this.store.snapshot();});
+    this.transform.addEventListener('mouseDown',()=>{
+      this.dragBefore=this.store.snapshot();
+      this.scaleAtGrab = this.phone.active && this.transform.mode === 'scale' && (this.store.phoneProportionalScale || this.transform.axis==='XYZ')
+        ? this.transform.object.scale.clone() : null;
+    });
     this.transform.addEventListener('dragging-changed', e => {
       this.orbit.enabled = !e.value;
       if (e.value) this.dragChanged = false;
       else if (this.dragChanged || !this.phone.active) this.commitTransform(true);
       else this.dragBefore = null;
+      if (!e.value) this.scaleAtGrab = null;
     });
-    this.transform.addEventListener('objectChange',()=>{this.dragChanged=true;this.commitTransform(false);});
+    this.transform.addEventListener('objectChange',()=>{
+      if (this.scaleAtGrab && this.transform.mode === 'scale') proportionalDrag(this.transform, this.scaleAtGrab, this.width, this.height);
+      this.dragChanged=true;
+      this.commitTransform(false);
+    });
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();
     this.scene.add(new THREE.HemisphereLight(0xffffff,0x3b4450,2.2));const key=new THREE.DirectionalLight(0xffffff,2.5);key.position.set(5,8,4);this.scene.add(key);
     this.grid=new THREE.GridHelper(20,20,0x4d5560,0x2d3239);this.grid.position.set(0,0,0);this.scene.add(this.grid);
     this.renderer.domElement.addEventListener('pointerdown',e=>this.handlePointerDown(e));this.renderer.domElement.addEventListener('pointermove',e=>this.handlePointerMove(e));window.addEventListener('resize',()=>this.resize());
     this.store.subscribe(event=>{
       if(['projectChanged','projectLoaded','objectCreated','geometryChanged'].includes(event.type))this.rebuild();
-      if(event.type==='objectChanged')this.syncObject(event.objectId);
+      if(event.type==='objectChanged'){
+        this.syncObject(event.objectId);
+        if(event.pivotChanged)this.syncPivot(event.objectId);
+      }
       if(event.type==='selectionChanged')this.syncSelection();
       if(['toolChanged','spaceChanged','snapChanged'].includes(event.type))this.applyToolSettings();
       if(event.type==='focusRequested')this.focusSelection();
@@ -71,6 +112,21 @@ export class ThreeRuntime {
   createNode(object){const node=new THREE.Group();node.userData.cm3dObjectId=object.objectId;const geometry=this.geometryFor(object);if(geometry){const mesh=new THREE.Mesh(geometry,this.materialFor(object));mesh.userData.cm3dObjectId=object.objectId;const p=object.transform.pivot??{x:0,y:0,z:0};mesh.position.set(-p.x,-p.y,-p.z);node.add(mesh);this.pickables.push(mesh);}if(object.type==='sketch')this.createSketchVisual(object,node);return node;}
   clearModelRoot(){this.transform.detach();this.clearSketchPreview();this.modelRoot.traverse(node=>{if(node===this.modelRoot)return;node.geometry?.dispose?.();if(Array.isArray(node.material))node.material.forEach(m=>m?.dispose?.());else node.material?.dispose?.();});while(this.modelRoot.children.length)this.modelRoot.remove(this.modelRoot.children[0]);this.objectMap.clear();this.pickables=[];}
   rebuild(){this.clearModelRoot();const objects=this.store.project.scene.objects;for(const object of Object.values(objects)){const node=this.createNode(object);this.objectMap.set(object.objectId,node);this.applyTransform(node,object.transform);}for(const object of Object.values(objects)){const node=this.objectMap.get(object.objectId),parent=object.parentId?this.objectMap.get(object.parentId):null;(parent??this.modelRoot).add(node);}this.modelRoot.updateWorldMatrix(true,true);for(const object of Object.values(objects))if(object.type==='sketch')this.applySketchPlaneBinding(object);this.syncSelection();this.updateCameraRange();}
+  syncPivot(id){
+    const node=this.objectMap.get(id);
+    if(!node)return;
+    const pivot=this.store.getObject(id).transform.pivot;
+    for(const child of node.children){
+      const childId=child.userData.cm3dObjectId;
+      if(child.userData.cm3dAssetSpace || (child.isMesh && childId===id)){
+        child.position.copy(pivot).negate();
+      }else if(childId && childId!==id){
+        this.syncObject(childId);
+      }
+    }
+    node.updateWorldMatrix(true,true);
+    this.syncSelection();
+  }
   syncObject(id){const node=this.objectMap.get(id),o=this.store.getObject(id);if(node&&o){if(o.type==='sketch'&&o.data?.planeRef)this.applySketchPlaneBinding(o);else this.applyTransform(node,o.transform);}}
   applySketchPlaneBinding(object){const node=this.objectMap.get(object.objectId);if(!node||!object.data?.planeRef)return false;const binding=resolveSketchPlaneBinding(this.store,object);if(!binding.frame)return false;const f=binding.frame;const world=new THREE.Matrix4().makeBasis(new THREE.Vector3(f.xAxis.x,f.xAxis.y,f.xAxis.z),new THREE.Vector3(f.yAxis.x,f.yAxis.y,f.yAxis.z),new THREE.Vector3(f.zAxis.x,f.zAxis.y,f.zAxis.z));world.setPosition(f.origin.x,f.origin.y,f.origin.z);const parent=node.parent;if(parent){parent.updateWorldMatrix(true,false);world.premultiply(parent.matrixWorld.clone().invert());}const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();world.decompose(p,q,s);node.position.copy(p);node.quaternion.copy(q).normalize();node.scale.copy(s);node.updateMatrix();node.updateWorldMatrix(false,true);return true;}
   applyTransform(node,t){node.position.set(t.position.x,t.position.y,t.position.z);node.quaternion.set(t.rotation.x,t.rotation.y,t.rotation.z,t.rotation.w).normalize();node.scale.set(t.scale.x,t.scale.y,t.scale.z);}
@@ -113,5 +169,5 @@ export class ThreeRuntime {
     }
     this.phone.resize(w,h);
   }
-  animate(){requestAnimationFrame(()=>this.animate());this.orbit.update();this.updateCameraRange();this.updateGrid();this.phone.update();this.renderer.render(this.scene,this.camera);}
+  animate(){requestAnimationFrame(()=>this.animate());if(!this.phone.pivotDrag?.dragging)this.orbit.update();this.updateCameraRange();this.updateGrid();this.phone.update();this.renderer.render(this.scene,this.camera);}
 }

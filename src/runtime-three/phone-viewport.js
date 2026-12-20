@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SelectionOutline } from './selection-outline.js';
 
 const transformPanels = ['move', 'rotate', 'scale'];
 
@@ -30,30 +31,13 @@ function stageGrid() {
   }));
 }
 
-// The icon stays outside the model tree, so changing the pivot never adds
-// geometry to a saved project, an export, the list of pickables or the bounds.
-function pivotMarker() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  for (const [radius, color] of [[46,'#ffc568'],[38,'#101925'],[20,'#ffc568']]) {
-    ctx.beginPath();
-    ctx.arc(48,48,radius,0,Math.PI*2);
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const group = new THREE.Group();
-  group.renderOrder = 2000;
-  group.add(new THREE.Sprite(new THREE.SpriteMaterial({map,depthTest:false,depthWrite:false})));
-  return group;
-}
-
 export class PhoneViewport {
   constructor(runtime) {
     this.runtime = runtime;
+    this.marker = {position:new THREE.Vector3(),visible:false};
     this.hydrated = new Set();
+    this.outline = new SelectionOutline();
+    runtime.scene.add(this.outline);
     const canvas = runtime.renderer.domElement;
     // OrbitControls and TransformControls receive the same pointer stream.
     // Hand a two-finger gesture to OrbitControls before either control sees it.
@@ -104,8 +88,8 @@ export class PhoneViewport {
   onEvent(event) {
     const {runtime,hydrated} = this;
     if (event.type === 'projectLoaded') hydrated.clear();
-    if (!this.active) return;
     this.dirty = true;
+    if (!this.active) return;
     if (event.type === 'selectionChanged') this.revealPart = !!event.importedElement;
     if (event.type === 'projectLoaded') runtime.focusScene();
     if (event.type === 'objectCreated' && runtime.store.getObject(event.objectId)?.type.startsWith('primitive.')) runtime.focusSelection();
@@ -137,12 +121,9 @@ export class PhoneViewport {
     const isPhone = document.body.classList.contains('cm-phone');
     if (!isPhone && !this.active) return;
     this.dirty = true;
-    if (!this.outline) {
+    if (!this.background) {
       this.background = stageBackground();
       this.grid = stageGrid();
-      this.outline = new THREE.Box3Helper(new THREE.Box3(),0x52bdff);
-      this.marker = pivotMarker();
-      scene.add(this.outline,this.marker);
       if (!this.runtime.modelRoot.children.length) {
         camera.position.set(2.7,3.55,6.2);
         orbit.update();
@@ -161,7 +142,7 @@ export class PhoneViewport {
       this.active = isPhone;
     }
     if (!isPhone) {
-      this.marker.visible = this.outline.visible = false;
+      this.marker.visible = false;
       if (this.axes) this.axes.visible = true;
       transform.getHelper().visible = Boolean(transform.object);
       transform.enabled = true;
@@ -176,7 +157,6 @@ export class PhoneViewport {
     transform.enabled = this.interactive;
     transform.setMode(this.panel === 'pivot' ? 'translate' : this.runtime.store.toolMode);
     transform.setSize(Math.min(1, 340/h, w*0.86/h));
-    this.markerSize = 24 * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / h;
     // Adapt the last fitted view when the sheet opens, closes or turns.
     // Respect manual pan/zoom/orbit, which must take precedence over auto-fit.
     const frame = this.frame;
@@ -187,38 +167,33 @@ export class PhoneViewport {
   }
 
   update() {
-    if (!this.active) return;
     const {transform,camera,store} = this.runtime;
     if (this.dirty) {
       const node = this.selectedNode();
       let visible = !!node && !store.selection.sketchElement;
       for (let item = node; item && visible; item = item.parent) visible = item.visible;
-      this.outline.visible = visible && store.getObject(store.selection.activeObjectId)?.type !== 'sketch';
+      this.outline.visible = visible && !['sketch','camera.perspective'].includes(store.getObject(store.selection.activeObjectId)?.type);
       if (this.outline.visible) {
         node.updateWorldMatrix(true,true);
         const bounds = this.outline.box.setFromObject(node);
         this.outline.visible = !bounds.isEmpty();
-        if (this.outline.visible) bounds.expandByScalar(bounds.getSize(new THREE.Vector3()).length()*0.001);
         // Selection arrows can point outside a previously zoomed-in view.
         // Preserve the camera if even a portion of the next part is in view.
-        if (this.outline.visible && this.revealPart) {
+        if (this.active && this.outline.visible && this.revealPart) {
           camera.updateMatrixWorld();
           const matrix = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
           if (!new THREE.Frustum().setFromProjectionMatrix(matrix).intersectsBox(bounds)) this.runtime.focusSelection();
         }
       }
+      this.outline.node = this.outline.visible ? node : null;
       this.revealPart = false;
       this.axes ??= this.runtime.scene.children.find(item => item.userData.cm3dViewportReference);
-      if (this.axes) this.axes.visible = !this.outline.visible;
-      this.dirty = false;
+      if (this.active && this.axes) this.axes.visible = !this.outline.visible;
     }
-    const show = !!transform.object && (this.interactive || this.panel === 'pivot');
-    transform.getHelper().visible = show;
-    this.marker.visible = show && this.panel === 'pivot';
-    if (this.marker.visible) {
-      transform.object.getWorldPosition(this.marker.position);
-      this.marker.scale.setScalar(this.marker.position.distanceTo(camera.position)*this.markerSize);
-    }
+    this.outline.update(this.runtime, this.dirty);
+    this.dirty = false;
+    this.pivotDrag?.update();
+    if (this.active) transform.getHelper().visible = !!transform.object && this.interactive;
   }
 
   fit(box) {

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-  <title>CyberMotion 3D – V3.2</title>
-  <link rel="stylesheet" href="./styles.css"/>
-  <link rel="stylesheet" href="./src/ui/phone.css"/>
+  <title>CyberMotion 3D – V3.3</title>
+  <link rel="stylesheet" href="./styles.css?v=3.3"/>
+  <link rel="stylesheet" href="./src/ui/phone.css?v=3.3"/>
   <link rel="stylesheet" href="./src/ui/phone-material.css"/>
   <link rel="stylesheet" href="./src/ui/phone-menu.css"/>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
@@ -13,7 +13,7 @@
 <body>
 <header class="app-header">
   <div class="topbar">
-    <div class="brand"><span class="icon-tile brand-icon"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#app-logo"></use></svg></span><span>CyberMotion 3D</span><small>V3.2</small></div>
+    <div class="brand"><span class="icon-tile brand-icon"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#app-logo"></use></svg></span><span>CyberMotion 3D</span><small>V3.3</small></div>
     <nav class="menu-strip" aria-label="Hauptmenü">
       <div class="menu-group"><button class="menu-button" data-menu-toggle="new-menu"><span class="icon-tile"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#new-project"></use></svg></span><span>Neu</span><span class="chevron">▾</span></button><div id="new-menu" class="menu-popover" hidden>
         <button id="new-project" class="menu-item"><svg class="cm-icon"><use href="./design/icons/cm3d-ui-icons-v3.svg#new-project"></use></svg><span>Neues Projekt</span></button>
@@ -100,13 +100,19 @@
     <div id="inspector-empty" class="muted">Kein Objekt ausgewählt</div><form id="inspector" hidden>
       <button id="part-whole" type="button" hidden>Gesamtes Modell auswählen</button><label>Name <input id="object-name" type="text"/></label><div class="id-box"><strong>Typ</strong><code id="object-type"></code></div><label>Parent <select id="parent-select"><option value="">ROOT</option></select></label><button id="apply-parent" type="button">Parent übernehmen</button>
       <fieldset id="geometry-fields"><legend id="geometry-legend">Abmessungen (m)</legend><label id="dim-x-row">X <input id="dim-x" type="number" step="0.001" min="0.000000001"/></label><label id="dim-y-row">Y <input id="dim-y" type="number" step="0.001" min="0.000000001"/></label><label id="dim-z-row">Z <input id="dim-z" type="number" step="0.001" min="0.000000001"/></label><label id="radius-row">Radius <input id="radius" type="number" step="0.001" min="0.000000001"/></label><label id="height-row">Höhe <input id="height" type="number" step="0.001" min="0.000000001"/></label></fieldset>
-      <fieldset><legend id="pivot-legend">Pivot / Origin (m)</legend><label>X <input id="pivot-x" type="number" step="0.001"/></label><label>Y <input id="pivot-y" type="number" step="0.001"/></label><label>Z <input id="pivot-z" type="number" step="0.001"/></label><div class="button-row"><button id="pivot-center" type="button">Zentrum</button><button id="pivot-bottom" type="button">Unterkante</button></div><button id="part-origin" type="button" hidden>Originalursprung</button></fieldset>
+      <fieldset><legend id="pivot-legend">Pivot / Origin (m)</legend><label>X <input id="pivot-x" type="number" step="0.001"/></label><label>Y <input id="pivot-y" type="number" step="0.001"/></label><label>Z <input id="pivot-z" type="number" step="0.001"/></label><div class="button-row"><button id="pivot-center" type="button">Zentrum</button><button id="pivot-bottom" type="button">Unterkante</button></div><button id="part-origin" type="button" hidden>Originalursprung</button>
+        <div id="pivot-drag-options" hidden>
+          <small id="pivot-offscreen" hidden>Der Drehpunkt liegt außerhalb der Ansicht. Mit „Zentrum“ kannst du ihn ins Modell setzen.</small>
+          <button type="button" id="edit-pivot" aria-pressed="false">Drehpunkt verschieben</button>
+          <button type="button" id="pivot-snap" aria-pressed="true">Einrasten</button>
+        </div>
+      </fieldset>
       <fieldset><legend id="position-legend">Position WORLD (m)</legend><label>X <input id="pos-x" type="number" step="0.1"/></label><label>Y <input id="pos-y" type="number" step="0.1"/></label><label>Z <input id="pos-z" type="number" step="0.1"/></label></fieldset>
       <fieldset><legend id="rotation-legend">Rotation WORLD (°)</legend><label>X <input id="rot-x" type="number" step="15"/></label><label>Y <input id="rot-y" type="number" step="15"/></label><label>Z <input id="rot-z" type="number" step="15"/></label></fieldset>
       <fieldset><legend>Scale</legend><label>X <input id="scale-x" type="number" step="0.1"/></label><label>Y <input id="scale-y" type="number" step="0.1"/></label><label>Z <input id="scale-z" type="number" step="0.1"/></label></fieldset><div class="id-box"><strong>objectId</strong><code id="object-id"></code></div>
     </form>
   </aside>
 </main>
-<script type="module" src="./src/main.js?v=3.2"></script>
+<script type="module" src="./src/main.js?v=3.3"></script>
 </body>
 </html>

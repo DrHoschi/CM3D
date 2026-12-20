@@ -26,20 +26,29 @@ export class AppStore {
   setName(id,name){const o=this.getObject(id);if(!o)return;const n=String(name||'Objekt');if(n===o.name)return;const before=this.snapshot();o.name=n;this.touch();this.pushHistory(before,'Objekt umbenennen');this.emit('objectChanged',{objectId:id});}
   setTransformFromEuler(id,next,options={}){const o=this.getObject(id);if(!o)return;const before=options.beforeSnapshot??this.snapshot();const p={x:finite(next.position?.x,o.transform.position.x),y:finite(next.position?.y,o.transform.position.y),z:finite(next.position?.z,o.transform.position.z)};const s={x:nonZero(next.scale?.x,o.transform.scale.x),y:nonZero(next.scale?.y,o.transform.scale.y),z:nonZero(next.scale?.z,o.transform.scale.z)};const e=new THREE.Euler(THREE.MathUtils.degToRad(finite(next.rotationDeg?.x,0)),THREE.MathUtils.degToRad(finite(next.rotationDeg?.y,0)),THREE.MathUtils.degToRad(finite(next.rotationDeg?.z,0)),'XYZ');const q=new THREE.Quaternion().setFromEuler(e).normalize();o.transform.position=p;o.transform.rotation={x:q.x,y:q.y,z:q.z,w:q.w};o.transform.scale=s;this.touch();if(options.recordHistory!==false)this.pushHistory(before,options.label??'Transform ändern');this.emit('objectChanged',{objectId:id});}
   setWorldTransformFromEuler(id,next){const o=this.getObject(id);if(!o)return;const before=this.snapshot();const current=this.getWorldTransform(id);const p={x:finite(next.position?.x,current.position.x),y:finite(next.position?.y,current.position.y),z:finite(next.position?.z,current.position.z)};const s={x:nonZero(next.scale?.x,current.scale.x),y:nonZero(next.scale?.y,current.scale.y),z:nonZero(next.scale?.z,current.scale.z)};const e=new THREE.Euler(THREE.MathUtils.degToRad(finite(next.rotationDeg?.x,0)),THREE.MathUtils.degToRad(finite(next.rotationDeg?.y,0)),THREE.MathUtils.degToRad(finite(next.rotationDeg?.z,0)),'XYZ');const q=new THREE.Quaternion().setFromEuler(e);const world=new THREE.Matrix4().compose(new THREE.Vector3(p.x,p.y,p.z),q,new THREE.Vector3(s.x,s.y,s.z));this.applyWorldMatrixAsLocal(id,world);this.touch();this.pushHistory(before,'Welttransform ändern');this.emit('projectChanged');}
-  setPivot(id,next,{keepGeometry=false}={}){
+  setPivot(id,next,{keepGeometry=true}={}){
     const object=this.getObject(id);
-    if(!object)return;
-    const before=this.snapshot(),t=object.transform;
+    if(!object)return false;
+    const t=object.transform;
     const pivot={x:finite(next.x,t.pivot.x),y:finite(next.y,t.pivot.y),z:finite(next.z,t.pivot.z)};
+    const delta=new THREE.Vector3().subVectors(pivot,t.pivot);
+    if(!delta.lengthSq())return false;
+    const before=this.snapshot();
     if(keepGeometry){
-      const offset=new THREE.Vector3().subVectors(pivot,t.pivot).multiply(t.scale)
-        .applyQuaternion(new THREE.Quaternion().copy(t.rotation));
+      // Move the origin in parent space, undo that shift in each direct
+      // child's local position. Descendants inherit the correction once.
+      const offset=delta.clone().multiply(t.scale).applyQuaternion(new THREE.Quaternion().copy(t.rotation));
       for(const axis of ['x','y','z']) t.position[axis]+=offset[axis];
+      for(const child of Object.values(this.project.scene.objects)){
+        if(child.parentId!==id)continue;
+        for(const axis of ['x','y','z']) child.transform.position[axis]-=delta[axis];
+      }
     }
     t.pivot=pivot;
     this.touch();
-    this.pushHistory(before,'Pivot ändern');
-    this.emit('geometryChanged',{objectId:id});
+    this.pushHistory(before,'Drehpunkt ändern');
+    this.emit('objectChanged',{objectId:id,pivotChanged:true});
+    return true;
   }
   setPivotPreset(id,preset){const o=this.getObject(id);if(!o)return;let p={x:0,y:0,z:0};if(preset==='bottom'){if(o.type==='primitive.box')p={x:0,y:-o.data.size.y/2,z:0};else if(o.type==='primitive.sphere')p={x:0,y:-o.data.radius,z:0};else if(o.type==='primitive.cylinder')p={x:0,y:-o.data.height/2,z:0};}this.setPivot(id,p);}
   setGeometry(id,next){const o=this.getObject(id);if(!o||!o.type.startsWith('primitive.'))return;const before=this.snapshot();if(o.type==='primitive.box')o.data.size={x:positive(next.x,o.data.size.x),y:positive(next.y,o.data.size.y),z:positive(next.z,o.data.size.z)};if(o.type==='primitive.sphere')o.data.radius=positive(next.radius,o.data.radius);if(o.type==='primitive.cylinder'){o.data.radius=positive(next.radius,o.data.radius);o.data.height=positive(next.height,o.data.height);}this.touch();this.pushHistory(before,'Abmessungen ändern');this.emit('geometryChanged',{objectId:id});}

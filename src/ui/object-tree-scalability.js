@@ -1,28 +1,47 @@
+import { searchParts } from './imported-tree.js';
+
 const CONTAINER_TYPES = new Set(['group', 'assembly']);
 const STORAGE_PREFIX = 'cm3d.workspace.tree-collapsed.v1.';
 
 export function installObjectTreeScalability(store, ui) {
   const collapsed = new Set();
+  const searchCollapsed = new Set();
+  const partFilters = new Map();
+  let hitCount = 0;
+  let parentIds = new Set();
+  const folded = () => searchQuery ? searchCollapsed : collapsed;
+  const parts = object => object?.type === 'external.gltf' ? ui.importedTree?.index(object.objectId) : null;
   const baseTreeNode = ui.treeNode.bind(ui);
   const baseRenderTree = ui.renderTree.bind(ui);
   let searchQuery = '';
   let searchVisibleIds = null;
 
   const projectKey = () => `${STORAGE_PREFIX}${store.project?.project?.projectId || 'unsaved'}`;
-  const directChildren = objectId => Object.values(store.project.scene.objects)
-    .filter(object => object.parentId === objectId)
-    .sort((a, b) => a.order - b.order);
-
   const normalizeSearch = value => String(value ?? '').trim().toLocaleLowerCase();
   const objectMatchesSearch = (object, query) => {
     if (!query) return true;
     return normalizeSearch(object?.name).includes(query) || normalizeSearch(object?.objectId).includes(query);
   };
   const deriveSearchVisibleIds = query => {
+    hitCount = 0;
+    partFilters.clear();
     if (!query) return null;
     const visible = new Set();
     for (const object of Object.values(store.project.scene.objects)) {
-      if (!objectMatchesSearch(object, query)) continue;
+      const match = objectMatchesSearch(object, query);
+      if (match) hitCount++;
+      const ancestors = [];
+      for (let ancestor = store.getObject(object.parentId); ancestor; ancestor = store.getObject(ancestor.parentId)) {
+        ancestors.push(ancestor);
+      }
+      const showBranch = match || ancestors.some(group => objectMatchesSearch(group, query));
+      const index = parts(object);
+      if (index) {
+        const filter = searchParts(index, query, showBranch, ancestors.map(group => group.name));
+        partFilters.set(object.objectId, filter);
+        hitCount += filter.hits.size;
+        if (!showBranch && !filter.hits.size) continue;
+      } else if (!showBranch) continue;
       let current = object;
       while (current) {
         if (visible.has(current.objectId)) break;
@@ -41,11 +60,15 @@ export function installObjectTreeScalability(store, ui) {
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
   searchInput.id = 'object-tree-search';
-  searchInput.placeholder = 'Objekte suchen…';
+  searchInput.placeholder = 'Teile suchen…';
+  searchInput.autocapitalize = 'off';
+  searchInput.setAttribute('autocorrect','off');
+  searchInput.spellcheck = false;
   searchInput.setAttribute('aria-label', 'Objektbaum durchsuchen');
   searchInput.autocomplete = 'off';
   const searchSummary = document.createElement('div');
   searchSummary.className = 'muted object-tree-search-summary';
+  searchSummary.setAttribute('role','status');
   searchHost.append(searchInput, searchSummary);
   ui.tree.parentElement?.insertBefore(searchHost, ui.tree);
 
@@ -54,15 +77,24 @@ export function installObjectTreeScalability(store, ui) {
       searchSummary.textContent = '';
       return;
     }
-    const matches = Object.values(store.project.scene.objects).filter(object => objectMatchesSearch(object, searchQuery)).length;
-    searchSummary.textContent = `${matches} Treffer`;
+    searchSummary.textContent = hitCount ? `${hitCount} Treffer` : 'Keine Treffer';
   };
 
-  searchInput.addEventListener('input', () => {
+  function setSearchQuery(value) {
+    searchInput.value = String(value ?? '');
     searchQuery = normalizeSearch(searchInput.value);
-    refreshSearchProjection();
-    updateSearchSummary();
+    searchCollapsed.clear();
     ui.renderTree();
+    ui.tree.parentElement.scrollTop = 0;
+  }
+  searchInput.addEventListener('input', () => setSearchQuery(searchInput.value));
+  searchInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') searchInput.blur();
+    if (event.key === 'Escape' && searchQuery) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSearchQuery('');
+    }
   });
 
   const saveCollapsed = () => {
@@ -84,8 +116,10 @@ export function installObjectTreeScalability(store, ui) {
   const pruneCollapsed = () => {
     let changed = false;
     for (const objectId of [...collapsed]) {
-      const object = store.getObject(objectId);
-      if (!object || !CONTAINER_TYPES.has(object.type)) {
+      // Keep GLB groups across reload, even before async hydration has finished.
+      const rootId = /^imported:(.+):node:/.exec(objectId)?.[1];
+      const object = store.getObject(rootId || objectId);
+      if (!object || (!CONTAINER_TYPES.has(object.type) && object.type !== 'external.gltf')) {
         collapsed.delete(objectId);
         changed = true;
       }
@@ -97,16 +131,17 @@ export function installObjectTreeScalability(store, ui) {
     let changed = false;
     let parentId = startId;
     while (parentId) {
-      if (collapsed.delete(parentId)) changed = true;
+      if (folded().delete(parentId)) changed = true;
       parentId = store.getObject(parentId)?.parentId ?? null;
     }
     return changed;
   };
 
-  const scrollObjectRowIntoView = objectId => {
+  const scrollObjectRowIntoView = (objectId, sourceKey) => {
     queueMicrotask(() => {
-      const row = [...ui.tree.querySelectorAll('.tree-item')]
-        .find(item => item.dataset.objectId === objectId || item.dataset.featureOperationId === objectId);
+      const row = sourceKey ? ui.tree.querySelector('.imported-tree-item.selected') :
+        [...ui.tree.querySelectorAll('.tree-item')].find(item =>
+          item.dataset.objectId === objectId || item.dataset.featureOperationId === objectId);
       row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     });
   };
@@ -115,6 +150,21 @@ export function installObjectTreeScalability(store, ui) {
     const object = store.getObject(objectId);
     if (!object) return false;
     let changed = false;
+
+    const selected = store.selection.importedElement;
+    const sourceKey = selected?.rootObjectId === objectId ? selected.sourceKey : null;
+    // A pick outside the current search must become visible in the tree.
+    if (searchVisibleIds && (!searchVisibleIds.has(objectId) ||
+        (sourceKey && !partFilters.get(objectId)?.visible.has(sourceKey)))) {
+      setSearchQuery('');
+    }
+    if (sourceKey) {
+      if (folded().delete(objectId)) changed = true;
+      const item = parts(object)?.elements.get(sourceKey);
+      for (let parent = item?.parent; parent; parent = parent.parent) {
+        if (folded().delete(parent.sourceKey)) changed = true;
+      }
+    }
 
     // Feature operations are rendered below their source sketch in the tree,
     // although they are not data-model children of that sketch.
@@ -129,10 +179,10 @@ export function installObjectTreeScalability(store, ui) {
     if (revealParentChain(object.parentId)) changed = true;
 
     if (changed) {
-      saveCollapsed();
+      if (!searchQuery) saveCollapsed();
       ui.renderTree();
     }
-    scrollObjectRowIntoView(objectId);
+    scrollObjectRowIntoView(objectId, sourceKey);
     return changed;
   };
 
@@ -141,7 +191,7 @@ export function installObjectTreeScalability(store, ui) {
     if (sketch?.type !== 'sketch' || !target.kind || !target.elementId) return false;
     const changed = revealParentChain(sketch.parentId);
     if (changed) {
-      saveCollapsed();
+      if (!searchQuery) saveCollapsed();
       ui.renderTree();
     }
     queueMicrotask(() => {
@@ -153,47 +203,62 @@ export function installObjectTreeScalability(store, ui) {
   };
 
   ui.renderTree = () => {
+    parentIds = new Set(Object.values(store.project.scene.objects).map(o => o.parentId));
     refreshSearchProjection();
     updateSearchSummary();
     baseRenderTree();
   };
 
+  function makeExpander(key, canCollapse = true) {
+    const isCollapsed = folded().has(key);
+    const expander = document.createElement('button');
+    expander.type = 'button';
+    expander.className = `tree-expander${canCollapse ? '' : ' tree-expander-placeholder'}`;
+    expander.disabled = !canCollapse;
+    if (!canCollapse) return expander;
+    expander.textContent = isCollapsed ? '▸' : '▾';
+    expander.title = isCollapsed ? 'Inhalt aufklappen' : 'Inhalt zuklappen';
+    expander.setAttribute('aria-label', expander.title);
+    expander.setAttribute('aria-expanded', String(!isCollapsed));
+    expander.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!folded().delete(key)) folded().add(key);
+      if (!searchQuery) saveCollapsed();
+      ui.renderTree();
+    };
+    return expander;
+  }
+
   ui.treeNode = (object, depth) => {
     if (searchVisibleIds && !searchVisibleIds.has(object.objectId)) return document.createDocumentFragment();
+    if (folded().has(object.parentId)) return document.createDocumentFragment();
     const wrap = baseTreeNode(object, depth);
     const row = wrap.querySelector(':scope > .tree-item');
     if (!row) return wrap;
     row.dataset.objectId = object.objectId;
+    row.style.paddingLeft = `${Math.min(depth,4)*10 + 4}px`;
+    const name = row.querySelector(':scope > span');
+    if (name) {
+      name.title = object.name;
+      if (object.type === 'group') name.textContent = object.name;
+    }
 
-    const children = directChildren(object.objectId);
-    const isContainer = CONTAINER_TYPES.has(object.type);
-    const canCollapse = isContainer && children.length > 0;
-    const isCollapsed = canCollapse && collapsed.has(object.objectId) && !searchQuery;
-
-    const expander = document.createElement('button');
-    expander.type = 'button';
-    expander.className = `tree-expander${canCollapse ? '' : ' tree-expander-placeholder'}`;
-    expander.textContent = canCollapse ? (isCollapsed ? '▸' : '▾') : '';
-    expander.title = canCollapse ? (isCollapsed ? 'Inhalt aufklappen' : 'Inhalt zuklappen') : '';
-    expander.setAttribute('aria-label', expander.title || '');
-    expander.disabled = !canCollapse;
-    expander.onclick = event => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!canCollapse) return;
-      if (collapsed.has(object.objectId)) collapsed.delete(object.objectId);
-      else collapsed.add(object.objectId);
-      saveCollapsed();
-      ui.renderTree();
-    };
-
+    const index = parts(object);
+    const isContainer = CONTAINER_TYPES.has(object.type) || !!index;
+    const canCollapse = isContainer && (parentIds.has(object.objectId) || !!index?.children.length);
+    const isCollapsed = canCollapse && ((collapsed.has(object.objectId) && !searchQuery) ||
+      searchCollapsed.has(object.objectId));
+    const expander = makeExpander(object.objectId, canCollapse);
     const checkbox = row.querySelector(':scope > .tree-check');
     row.insertBefore(expander, checkbox ?? row.firstChild);
     row.classList.toggle('tree-container', isContainer);
     row.classList.toggle('tree-collapsed', isCollapsed);
+    row.classList.toggle('tree-match', !!searchQuery && objectMatchesSearch(object, searchQuery));
+    if (store.selection.importedElement?.rootObjectId === object.objectId) row.classList.remove('selected');
 
-    if (isCollapsed) {
-      for (const childWrap of [...wrap.children].slice(1)) childWrap.remove();
+    if (!isCollapsed && index) {
+      ui.importedTree.append(wrap,object.objectId,index,depth,partFilters.get(object.objectId),folded(),makeExpander);
     }
     return wrap;
   };
@@ -206,13 +271,13 @@ export function installObjectTreeScalability(store, ui) {
     if (event.type === 'projectLoaded') {
       loadCollapsed();
       pruneCollapsed();
-      refreshSearchProjection();
-      ui.renderTree();
+      setSearchQuery('');
       return;
     }
     if (event.type === 'projectChanged') {
       pruneCollapsed();
-      refreshSearchProjection();
+      if (searchQuery && !store.project.scene.rootObjectIds.length) setSearchQuery('');
+      else refreshSearchProjection();
     }
     if (event.type === 'selectionChanged') {
       const sketchTarget = store.selection.sketchElement;
@@ -227,14 +292,12 @@ export function installObjectTreeScalability(store, ui) {
     revealObject,
     revealSketchTarget,
     getSearchQuery: () => searchQuery,
-    setSearchQuery(value) {
-      searchInput.value = String(value ?? '');
-      searchQuery = normalizeSearch(searchInput.value);
-      refreshSearchProjection();
-      updateSearchSummary();
-      ui.renderTree();
-    },
+    setSearchQuery,
     getSearchVisibleIds: () => searchVisibleIds ? new Set(searchVisibleIds) : null,
-    expandAll() { collapsed.clear(); saveCollapsed(); ui.renderTree(); }
+    expandAll() {
+      folded().clear();
+      if (!searchQuery) saveCollapsed();
+      ui.renderTree();
+    }
   };
 }

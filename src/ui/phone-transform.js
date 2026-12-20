@@ -14,6 +14,7 @@ function preset(mode, text, icon) {
 
 export function createTransforms(host, store, ui, icon) {
   host.innerHTML = `
+    <div class="ph-pivot-guide"><span>Goldenen Punkt ziehen</span><button type="button" data-pivot-snap aria-pressed="true">${icon('snap',16)}Einrasten</button></div>
     <div class="ph-preset">${Object.entries(presets).map(([m,t])=>preset(m,t,icon)).join('')}</div>
     <div class="ph-space">Position<button data-space="world">Welt</button><button data-space="local">Lokal</button></div>
     <label class="ph-scale">Proportional skalieren<input type="checkbox" role="switch" checked></label>
@@ -41,9 +42,16 @@ export function createTransforms(host, store, ui, icon) {
   const read = a => ui.fields[groups[tab]+a].valueAsNumber;
   const shown = n => String(Number(n.toPrecision(7))).replace('.',',');
   const range = q('input[type=range]');
+  const scaleLock = q('.ph-scale input');
+  // Session setting only. Use the same switch for entries and touch gestures.
+  store.phoneProportionalScale = scaleLock.checked;
+  scaleLock.onchange = () => { store.phoneProportionalScale = scaleLock.checked; };
   const pressed = (button,on) => button.setAttribute('aria-pressed',String(on));
 
+  const magnet=q('[data-pivot-snap]');
+  magnet.onclick=()=>ui.partEditor.drag.toggleSnap();
   function refresh(next) {
+    pressed(magnet,ui.partEditor.drag.snap);
     tab = next;
     if (!groups[tab] || !object()) return;
     if (selection !== key() || lastPoint !== point()) {
@@ -67,15 +75,7 @@ export function createTransforms(host, store, ui, icon) {
   }
 
   function changePoint(mode, a, value) {
-    const target=object();
-    if (mode!=='custom' || a) {
-      if (isPart()) ui.partEditor.setPoint(mode,a,value);
-      else {
-        const pivot=mode==='custom'?{...target.transform.pivot,[a]:ui.toMeters(value)}:{x:0,y:0,z:0};
-        if (mode==='bottom') pivot.y=-(target.data.size?.y/2 || target.data.height/2 || target.data.radius || 0);
-        store.setPivot(target.objectId,pivot,{keepGeometry:true});
-      }
-    }
+    if (mode!=='custom' || a) ui.partEditor.setPoint(mode,a,value);
     chosen=mode;
     lastPoint=point();
     choices.set(selection,{point:lastPoint,mode});
@@ -92,7 +92,7 @@ export function createTransforms(host, store, ui, icon) {
     }
     if (read(a)===value) return;
     if (tab==='pivot') return changePoint('custom',a,value);
-    const proportional=tab==='scale' && q('.ph-scale input').checked;
+    const proportional=tab==='scale' && store.phoneProportionalScale;
     if (isPart()) ui.partEditor.edit(groups[tab],a,value,proportional);
     else {
       if (proportional) {

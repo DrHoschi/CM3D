@@ -1,4 +1,4 @@
-const iconFor = kind => kind === 'mesh' ? '◇' : kind === 'line' ? '╱' : kind === 'points' ? '⋯' : '›';
+import { createImportedTree } from './imported-tree.js';
 const IMAGE_MIME = /^image\/(png|jpeg|webp)$/;
 
 export function installImportedStructureUI(store, runtime, ui) {
@@ -387,39 +387,7 @@ export function installImportedStructureUI(store, runtime, ui) {
       return clear(...args);
     };
   }
-  const baseTreeNode = ui.treeNode.bind(ui);
-  ui.treeNode = (object, depth) => {
-    const wrap = baseTreeNode(object, depth);
-    if (object.type !== 'external.gltf') return wrap;
-    const descriptors = structures.get(object.objectId) || [];
-    const byParent = new Map();
-    for (const descriptor of descriptors) {
-      if (descriptor.parentSourceKey === null) continue;
-      const list = byParent.get(descriptor.parentSourceKey) || [];
-      list.push(descriptor);
-      byParent.set(descriptor.parentSourceKey, list);
-    }
-    const append = (descriptor, level) => {
-      const row = document.createElement('div');
-      const selected = store.selection.importedElement?.sourceKey === descriptor.sourceKey;
-      const shown = isVisible(object.objectId, descriptor.sourceKey);
-      row.className = `tree-item imported-tree-item${selected ? ' selected' : ''}${shown ? '' : ' tree-item-hidden'}`;
-      row.style.paddingLeft = `${8 + level * 16}px`;
-      const visibility = document.createElement('button');
-      visibility.type = 'button'; visibility.className = 'tree-visibility';
-      visibility.title = shown ? 'Importiertes Element ausblenden' : 'Importiertes Element einblenden';
-      visibility.setAttribute('aria-label', visibility.title); visibility.textContent = shown ? '◉' : '○';
-      visibility.onclick = event => { event.preventDefault(); event.stopPropagation(); store.toggleImportedElementVisible(object.objectId, descriptor.sourceKey); };
-      const label = document.createElement('span'); label.textContent = `${iconFor(descriptor.kind)} ${descriptor.name}`;
-      row.append(visibility, label);
-      row.onclick = event => { event.stopPropagation(); select(object.objectId, descriptor.sourceKey); };
-      wrap.appendChild(row);
-      for (const child of byParent.get(descriptor.sourceKey) || []) append(child, level + 1);
-    };
-    const rootDescriptor = descriptors.find(item => item.parentSourceKey === null);
-    if (rootDescriptor) for (const child of byParent.get(rootDescriptor.sourceKey) || []) append(child, depth + 1);
-    return wrap;
-  };
+  ui.importedTree = createImportedTree(structures, store, select, isVisible);
 
   const materialPanel = () => document.querySelector('#material-fields');
   const materialControls = () => ({
@@ -589,5 +557,5 @@ export function installImportedStructureUI(store, runtime, ui) {
     };
   }
 
-  return { localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
+  return { displayName: ui.importedTree.displayName, localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
 }

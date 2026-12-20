@@ -255,3 +255,49 @@
   .cm-phone:not(.ph-wide) .ph-preset button {height:56px;gap:1px}
   .cm-phone:not(.ph-wide) .ph-transform {padding-block:3px;gap:6px}
 }
+
+/* The marker lives in the viewport only. A 48 px target surrounds the dot. */
+.cm-pivot-layer {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.cm-pivot-layer[hidden],#pivot-drag-options[hidden] {display:none}
+.cm-pivot-layer .cm-pivot-handle {
+  position:absolute;left:-24px;top:-24px;display:grid;place-items:center;
+  pointer-events:auto;touch-action:none!important;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;cursor:grab;width:48px;height:48px;border:0;background:transparent!important;padding:0;
+}
+.cm-pivot-handle::after {
+  content:"";width:20px;height:20px;border:3px solid #ffc568;border-radius:50%;
+  background:radial-gradient(circle,#ffc568 0 32%,#0a1422 36% 100%);
+  box-shadow:0 0 0 2px #0e1624,0 1px 9px #0009;
+}
+.is-dragging .cm-pivot-handle {cursor:grabbing}
+.is-snapped .cm-pivot-handle::after {
+  border-color:#68ffd0;background:radial-gradient(circle,#68ffd0 0 32%,#0a1422 36% 100%);
+}
+.cm-pivot-targets i {
+  position:absolute;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;
+  background:#eff7ff;box-shadow:0 0 0 1.5px #112135,0 1px 4px #0008;
+}
+.cm-pivot-targets i[data-kind="Ecke"] {background:#ffc568;width:9px;height:9px}
+.cm-pivot-targets i[data-kind="Zentrum"] {background:#68ffd0;width:10px;height:10px}
+.cm-pivot-layer output:not(:empty) {
+  position:absolute;bottom:9px;left:50%;transform:translateX(-50%);padding:7px 12px;
+  background:#101a28ed;color:#fbfdff;font-weight:600;font-size:13px;border-radius:9px;white-space:nowrap;
+}
+#pivot-drag-options {display:grid;gap:6px;margin-top:6px}
+#pivot-drag-options button[aria-pressed=true] {border-color:#4998d8;color:#a6d9ff;background:#183c5e}
+.ph-pivot-guide {display:none}
+[data-phone-panel=pivot] .ph-pivot-guide {display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#cbd9e7;gap:5px}
+.cm-phone .ph-pivot-guide button {font-size:13px;padding:0 9px;min-height:40px}
+.cm-phone .ph-pivot-guide span::before {content:"";display:inline-block;width:8px;height:8px;background:#ffc568;border-radius:50%;margin-right:7px}
+.cm-phone[data-phone-panel=pivot] .ph-help,.ph-keyboard .ph-pivot-guide {display:none}
+.cm-phone[data-phone-panel=pivot] .ph-preset button {height:59px;gap:3px}
+.cm-phone[data-phone-panel=pivot] .ph-transform {padding-block:3px 10px;gap:7px}
+@media(max-width:365px) {.cm-phone .ph-pivot-guide {font-size:12px}.cm-phone .ph-pivot-guide span::before {display:none}}
+
+#pivot-drag-options button,#part-origin {
+  border-radius:7px;border:1px solid #48576c;min-height:39px;background:#303846;color:#e3efff;
+  padding:6px 9px;width:100%;font-size:14px;cursor:pointer;
+}
+#part-origin {margin-top:6px}
+#pivot-drag-options [hidden],#part-origin[hidden] {display:none}
+#pivot-offscreen {color:#ffd090;font-size:13px}

@@ -1,3 +1,4 @@
+import { installPivotDrag } from './pivot-drag.js';
 import { Box3, Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 
 const axes = ['x', 'y', 'z'];
@@ -8,6 +9,7 @@ const offset = (point, scale, rotation) => point.clone().multiply(scale).applyQu
 function bounds(node) {
   const box = new Box3();
   function visit(child, matrix) {
+    if (child.userData.cm3dSketchPlane || child.userData.cm3dSketchPreview) return;
     if (child.geometry) {
       if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
       if (child.geometry.boundingBox) box.union(child.geometry.boundingBox.clone().applyMatrix4(matrix));
@@ -63,20 +65,43 @@ export function installPartEditor(store, runtime, ui, imported) {
     return true;
   }
 
-  function setPoint(mode, axis, value) {
+  // Imported subnodes use a virtual handle. On a native object the node
+  // itself is the handle, so bounds start at the current pivot, not at zero.
+  function supportsPivot(root) {
+    return !!root && (root.type.startsWith('primitive.') ||
+      ['group','assembly','external.gltf','external.interchange'].includes(root.type));
+  }
+  function frame() {
     const part = current();
-    if (!part || part.locked) return;
-    const {node, root, key, point} = part;
+    if (part) return part.locked ? null : {...part, base:new Vector3()};
+    const id = store.selection.activeObjectId;
+    const root = store.getObject(id), node = runtime.objectMap.get(id);
+    if (!node || !supportsPivot(root) || store.selection.importedElement || store.isObjectLocked(id)) return null;
+    const point = new Vector3().copy(root.transform.pivot);
+    return {root, node, key:null, point, base:point.clone()};
+  }
+
+  function setPoint(mode, axis, value) {
+    const selected = frame();
+    if (!selected) return;
+    const {node, root, key, point, base} = selected;
     const next = point.clone();
-    if (mode === 'custom') next[axis] = ui.toMeters(value);
+    if (mode === 'drag') next.copy(value);
+    else if (mode === 'custom') next[axis] = ui.toMeters(value);
     else if (mode === 'origin') next.set(0,0,0);
     else {
       const box = bounds(node);
-      if (box.isEmpty()) return ui.setStatus('Das Bauteil enthält keine Geometrie.');
+      if (box.isEmpty()) return ui.setStatus('Die Auswahl enthält keine Geometrie.');
       box.getCenter(next);
       if (mode === 'bottom') next.y = box.min.y;
+      next.add(base);
     }
-    if (point.equals(next)) return;
+    if (!axes.every(k=>Number.isFinite(next[k])) || point.distanceToSquared(next)<1e-24) return;
+    if (!key) {
+      store.setPivot(root.objectId,vector(next),{keepGeometry:true});
+      ui.setStatus('Drehpunkt gesetzt');
+      return;
+    }
     const before = store.snapshot();
     const data = root.data;
     const overrides = data.importedOverrides ??= {};
@@ -138,6 +163,10 @@ export function installPartEditor(store, runtime, ui, imported) {
   for (const group of ['pv','p','r','s']) for (const axis of axes) {
     const field = fields[group+axis];
     field.addEventListener('change', event => {
+      if (group==='pv' && supportsPivot(store.getObject(store.selection.activeObjectId))) {
+        event.stopImmediatePropagation();
+        return setPoint('custom',axis,field.valueAsNumber);
+      }
       if (!store.selection.importedElement) return;
       event.stopImmediatePropagation();
       edit(group, axis, field.valueAsNumber);
@@ -145,7 +174,7 @@ export function installPartEditor(store, runtime, ui, imported) {
   }
   for (const mode of ['center','bottom']) {
     ui.q('#pivot-'+mode).addEventListener('click', event => {
-      if (!store.selection.importedElement) return;
+      if (!supportsPivot(store.getObject(store.selection.activeObjectId))) return;
       event.stopImmediatePropagation();
       setPoint(mode);
     },true);
@@ -157,7 +186,9 @@ export function installPartEditor(store, runtime, ui, imported) {
   ui.renderInspector = () => {
     baseRender();
     const part = current();
-    reset.hidden = whole.hidden = !part;
+    whole.hidden = !part;
+    reset.hidden = !supportsPivot(store.getObject(store.selection.activeObjectId));
+    ui.q('#pivot-drag-options').hidden = reset.hidden;
     if (!part) return;
     const {node,point,locked} = part;
     const {position,rotation,world} = pose(node,point);
@@ -180,5 +211,6 @@ export function installPartEditor(store, runtime, ui, imported) {
     sync();
     if (store.selection.importedElement && !runtime.sketchInput.enabled) imported.syncImportedTransformSelection();
   };
-  ui.partEditor = {target,applyHandle,edit,setPoint};
+  const drag = installPivotDrag(runtime,ui,{frame,bounds,setPoint});
+  ui.partEditor = {target,applyHandle,edit,setPoint,supportsPivot,drag};
 }

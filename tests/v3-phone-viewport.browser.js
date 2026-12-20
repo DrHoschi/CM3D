@@ -30,7 +30,7 @@ check(store.selection.importedElement?.sourceKey === right.userData.cm3dImported
 buttons('pivot').click();
 await settle();
 fits(root);
-check(!transform.enabled && runtime.phone.marker.visible,'Read-only pivot guide');
+check(!transform.enabled && runtime.phone.marker.visible && document.querySelector('.cm-pivot-handle').getClientRects().length,'Independent touch target replaces object transforms');
 document.querySelector('[data-preset="center"]').click();
 buttons('focus').click();
 await settle();

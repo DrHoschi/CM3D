@@ -1,4 +1,4 @@
-import { createTransforms } from './phone-transform.js';
+import { createTransforms } from './phone-transform.js?v=3.3';
 import { createPhoneMenu } from './phone-menu.js';
 import { createPhoneMaterial } from './phone-material.js';
 
@@ -117,9 +117,10 @@ export function installPhoneEditor(store, runtime, ui, imported, interchange, ve
     const children=descriptors.filter(item=>item.kind!=='node' && item.parentSourceKey!==null);
     parts=children.length ? children : Object.values(store.project.scene.objects);
     pos=parts.findIndex(item=>item.sourceKey ? item.sourceKey===part?.sourceKey : item.objectId===id);
-    const name=current?.name || active()?.name || (parts.length?'Teil auswählen':'Neue Szene');
+    const name=(current && imported.displayName(id,current.sourceKey)) || current?.name || active()?.name || (parts.length?'Teil auswählen':'Neue Szene');
     q('.ph-selection strong').textContent=name;
-    q('.ph-selection small').textContent=pos>=0?`${pos+1} / ${parts.length}`:children.length?`${children.length} Teile`:'';
+    q('.ph-selection strong').title=name;
+    q('.ph-selection small').textContent=current?.kind==='node'?'Gruppe':pos>=0?`${pos+1} / ${parts.length}`:children.length?`${children.length} Teile`:'';
     for (const id of ['prev','next']) q('[data-ph="'+id+'"]').disabled=parts.length<=(pos<0?0:1);
   }
   function cycle(step) {
@@ -149,10 +150,10 @@ export function installPhoneEditor(store, runtime, ui, imported, interchange, ve
       tab.disabled=!parts.length;
     }
     const transform=!!tools[panel] && panel!=='material';
-    const needsPart=panel==='pivot' && !store.selection.importedElement && !object?.type.startsWith('primitive.');
+    const needsPart=panel==='pivot' && !store.selection.importedElement && !ui.partEditor.supportsPivot(object);
     const hint=transform && (!object||locked||needsPart);
     q('.ph-hint').hidden=!hint;
-    if (hint) q('.ph-hint span').textContent=!object?'Wähle ein Teil in der Szene.':locked?'Die Auswahl ist gesperrt.':'Wähle für den Drehpunkt ein GLB-Bauteil oder einen Grundkörper.';
+    if (hint) q('.ph-hint span').textContent=!object?'Wähle ein Teil in der Szene.':locked?'Die Auswahl ist gesperrt.':'Wähle ein Modell, eine Baugruppe oder ein Bauteil.';
     q('.ph-transform').hidden=!transform||hint;
     if (transform && !hint) refreshTransform(panel);
     q('.ph-material').hidden=panel!=='material';
