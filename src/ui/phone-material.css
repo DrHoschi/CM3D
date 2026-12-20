@@ -66,3 +66,96 @@
   border-left: 1px solid #405268;
   border-radius: 0 10px 10px 0;
 }
+
+.phone-material .pm-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border-radius: 12px;
+  background: #101925;
+  margin-bottom: 6px;
+}
+.phone-material .pm-tabs button { color: #b7c8dc; }
+.phone-material .pm-tabs button[aria-pressed=true] {
+  background: #203d59;
+  color: #aadeff;
+  box-shadow: inset 0 0 0 1px #437aa7;
+}
+.uv-editor[hidden], .uv-editor [hidden], .uv-editor:has(.uv-pad:not([hidden])) .uv-actions {
+  display: none !important;
+}
+.uv-editor { min-width: 0; }
+.uv-editor .uv-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c3d6e8;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 23px;
+}
+.uv-heading svg { color: #82caff; }
+.uv-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 78px;
+  align-items: center;
+  gap: 9px;
+}
+.uv-row label { font-size: 13px; color: #e1e9f4; }
+.uv-editor .uv-row input {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+}
+.uv-row input[type=range] {
+  height: 42px;
+  accent-color: #51aaff;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.uv-value {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  background: #101925;
+  border: 1px solid #39485c;
+  padding: 0 6px 0 3px;
+  gap: 3px;
+  font-size: 12px;
+  color: #a6b9cf;
+}
+.uv-value:focus-within { border-color: #60baff; }
+.uv-editor .uv-value input {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: 16px;
+  height: 36px;
+  outline: 0;
+}
+.uv-actions, .uv-pad {
+  display: flex;
+  gap: 7px;
+  margin-top: 5px;
+}
+.uv-editor button {
+  flex: 1;
+  background: #27394e;
+  color: #a3d8ff;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  border-radius: 9px;
+}
+.uv-editor [data-uv-reset] { flex: 1.55; }
+.uv-editor button:disabled { opacity: .48; }
+.ph-keyboard .phone-material:has(.uv-value:focus-within) :is(.pm-tabs, .uv-heading, .uv-row:not(:focus-within)) { display: none; }
+#material-fields .uv-editor { border-top: 1px solid #39485c; padding-top: 8px; }
+#material-fields .uv-row { grid-template-columns: 62px minmax(0, 1fr) 73px; gap: 5px; }
+#material-fields .uv-row label, #material-fields .uv-editor button { font-size: 12px; }
+#material-fields .uv-row input[type=text] { height: 34px; }
+#material-fields .uv-editor button { padding: 4px; min-height: 36px; }
+#material-fields .uv-heading::before { content: 'Ausrichten'; }

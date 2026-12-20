@@ -1,3 +1,4 @@
+import { installLinkedTextures } from '../runtime-three/linked-textures.js';
 import { createImportedTree } from './imported-tree.js';
 const IMAGE_MIME = /^image\/(png|jpeg|webp)$/;
 
@@ -75,6 +76,7 @@ export function installImportedStructureUI(store, runtime, ui) {
     if (node.material === base) node.material = base.clone();
     return node.material;
   };
+  const linked=installLinkedTextures(store,runtime,{rootObject,singleMaterialNode,ensureLocalMaterial});
   const applyMaterialValue = (material, value = {}) => {
     if (value.baseColor != null && material.color?.set) material.color.set(value.baseColor);
     if (value.metallic != null && 'metalness' in material) material.metalness = Number(value.metallic);
@@ -117,6 +119,7 @@ export function installImportedStructureUI(store, runtime, ui) {
           for (const property of ['channel','wrapS','wrapT','rotation','magFilter','minFilter','matrixAutoUpdate']) texture[property] = source[property];
           for (const property of ['offset','repeat','center','matrix']) texture[property].copy(source[property]);
         }
+        else texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
         texture.colorSpace = slot === 'baseColor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         texture.needsUpdate = true;
         resolve(texture);
@@ -143,14 +146,17 @@ export function installImportedStructureUI(store, runtime, ui) {
       if (!asset) { missingAssetIds.push(assetId); if (base && node.material !== base) { node.material.map = base.map || null; node.material.needsUpdate = true; } continue; }
       const material = ensureLocalMaterial(node);
       if (!material) continue;
-      loadTexture(asset, 'baseColor', base?.map).then(texture => {
+      loadTexture(asset, 'baseColor', base?.map || base?.normalMap).then(texture => {
+        if (singleMaterialNode(rootObjectId,sourceKey)!==node) return;
         if (textureMap(rootObjectId)[sourceKey]?.baseColor !== assetId) return;
         material.map = texture || base?.map || null;
+        linked.refresh(rootObjectId,sourceKey,node);
         material.needsUpdate = true;
         store.emit('importedTextureHydrated', { rootObjectId, sourceKey, assetId, ok: !!texture });
         ui.render();
       });
     }
+    linked.refreshRoot(rootObjectId);
     const unresolvedSourceKeys = Object.keys(textureMap(rootObjectId)).filter(sourceKey => !resolved.has(sourceKey));
     store.emit('importedTextureDiagnostics', { rootObjectId, unresolvedSourceKeys, missingAssetIds: [...new Set(missingAssetIds)] });
     return { unresolvedSourceKeys, missingAssetIds: [...new Set(missingAssetIds)] };
@@ -177,14 +183,17 @@ export function installImportedStructureUI(store, runtime, ui) {
       }
       const material = ensureLocalMaterial(node);
       if (!material) continue;
-      loadTexture(asset, 'normalMap', base?.normalMap).then(texture => {
+      loadTexture(asset, 'normalMap', base?.normalMap || base?.map).then(texture => {
+        if (singleMaterialNode(rootObjectId,sourceKey)!==node) return;
         if (textureMap(rootObjectId)[sourceKey]?.normalMap !== assetId) return;
         material.normalMap = texture || base?.normalMap || null;
+        linked.refresh(rootObjectId,sourceKey,node);
         material.needsUpdate = true;
         store.emit('importedNormalMapHydrated', { rootObjectId, sourceKey, assetId, ok: !!texture });
         ui.render();
       });
     }
+    linked.refreshRoot(rootObjectId);
     const unresolvedSourceKeys = Object.keys(textureMap(rootObjectId)).filter(sourceKey => !resolved.has(sourceKey));
     const result = { unresolvedSourceKeys, missingAssetIds: [...new Set(missingAssetIds)] };
     store.emit('importedNormalMapDiagnostics', { rootObjectId, ...result });
@@ -557,5 +566,5 @@ export function installImportedStructureUI(store, runtime, ui) {
     };
   }
 
-  return { displayName: ui.importedTree.displayName, localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
+  return { linked, displayName: ui.importedTree.displayName, localTransform, renderImportedMaterial, syncImportedTransformSelection, register, clearForRoot, select, isVisible, applyVisibility, applyTransforms, applyMaterials, applyTextures, runtimeNode, get: rootObjectId => (structures.get(rootObjectId) || []).map(item => ({ ...item })) };
 }

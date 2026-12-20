@@ -1,6 +1,6 @@
 import { createTransforms } from './phone-transform.js?v=3.3';
 import { createPhoneMenu } from './phone-menu.js';
-import { createPhoneMaterial } from './phone-material.js';
+import { createPhoneMaterial } from './phone-material.js?v=3.4.2';
 
 const tools={move:'Bewegen',rotate:'Drehen',scale:'Größe',pivot:'Drehpunkt',material:'Material'};
 const secondary={menu:'Menü',tree:'Objektbaum',inspector:'Inspector',views:'Ansicht'};
@@ -103,7 +103,7 @@ export function installPhoneEditor(store, runtime, ui, imported, interchange, ve
   const active=()=>store.getObject(store.selection.activeObjectId);
   let panel='',last='move',parts=[],pos=-1,queued=false,returnTo='';
   const refreshTransform=createTransforms(q('.ph-transform'),store,ui,icon);
-  const refreshMaterial=createPhoneMaterial(q('.ph-material'),store,runtime,imported);
+  const refreshMaterial=createPhoneMaterial(q('.ph-material'),store,runtime,imported,ui);
   const resetMenu=createPhoneMenu(q('.ph-menu'),{open,close,store,runtime,ui});
 
   let listedId, descriptors=[];
@@ -157,7 +157,7 @@ export function installPhoneEditor(store, runtime, ui, imported, interchange, ve
     q('.ph-transform').hidden=!transform||hint;
     if (transform && !hint) refreshTransform(panel);
     q('.ph-material').hidden=panel!=='material';
-    if (panel==='material') refreshMaterial();
+    refreshMaterial(panel==='material');
     q('.ph-menu').hidden=panel!=='menu';
     q('.ph-view-list').hidden=panel!=='views';
     tree.hidden=panel!=='tree';
@@ -210,6 +210,7 @@ export function installPhoneEditor(store, runtime, ui, imported, interchange, ve
       host.remove();
       runtime.resize();
     }
+    if (!size.matches) refreshMaterial();
   }
 
   async function sample(target) {
@@ -286,7 +287,7 @@ export function installPhoneEditor(store, runtime, ui, imported, interchange, ve
     toastTimer=setTimeout(()=>ui.status.classList.remove('ph-notice'),2600);
   }).observe(ui.status,{childList:true});
   store.subscribe(event=>{
-    if (!size.matches) return;
+    if (!size.matches) return refreshMaterial();
     if (['projectLoaded','projectChanged','importedStructureChanged'].includes(event.type)) listedId=undefined;
     if (event.type==='projectLoaded' || (event.type==='projectChanged' && !store.project.scene.rootObjectIds.length)) close();
     if (event.type==='selectionChanged' && panel==='tree' && event.importedElement) return open(returnTo);

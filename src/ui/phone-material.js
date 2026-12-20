@@ -1,3 +1,4 @@
+import { createAlignmentEditor } from './texture-alignment.js';
 import { createLocalMaterialVariant, materialBindingForObject, textureAssetForMaterial } from '../application/material.js';
 
 const control = id => document.getElementById('material-' + id);
@@ -54,11 +55,15 @@ function textureRow(parent, slot, label, invoke) {
   };
 }
 
-export function createPhoneMaterial(container, store, _runtime, importedStructureUI) {
+export function createPhoneMaterial(container, store, _runtime, importedStructureUI, ui) {
   container.classList.add('phone-material');
   container.innerHTML = `
     <div class="pm-feedback" role="status"></div>
     <button type="button" data-phone-panel="tree">Teile anzeigen</button>
+    <div class="pm-tabs" role="group" aria-label="Material bearbeiten" hidden>
+      <button type="button" data-maps-tab="images">Bilder</button>
+      <button type="button" data-maps-tab="align">Ausrichten</button>
+    </div>
     <div class="pm-maps"></div>
     <button type="button" class="pm-local">Eigenes Material für dieses Teil</button>
     <button type="button" data-phone-panel="inspector" data-phone-material-detail>Weitere Materialeinstellungen</button>`;
@@ -67,6 +72,15 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
   const maps = container.querySelector('.pm-maps');
   const local = container.querySelector('.pm-local');
   const inspector = container.querySelector('[data-phone-material-detail]');
+  const tabs=container.querySelector('.pm-tabs');
+  const editor=createAlignmentEditor(store,importedStructureUI,text=>ui.setStatus(text));
+  const desktop=document.querySelector('#material-fields');
+  let align=false;
+  for (const button of tabs.children) button.onclick=()=>{
+    align=button.dataset.mapsTab==='align';
+    refresh(true);
+    container.parentElement.scrollTop=0;
+  };
   function invoke(action) {
     const selection = store.selection;
     if (selection.selectedObjectIds.some(item => store.isObjectLocked(item))) return;
@@ -91,7 +105,14 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
     if (!result.ok) alert(result.message);
   };
 
-  return function refresh() {
+  function refresh(visible) {
+    if (!document.body.classList.contains('cm-phone')) {
+      if (editor.panel.parentNode!==desktop) desktop.append(editor.panel);
+      editor.refresh(true);
+      return;
+    }
+    if (editor.panel.parentNode!==container) container.insertBefore(editor.panel,maps);
+    if (!visible) {editor.refresh(false);return;}
     const { activeObjectId: id, selectedObjectIds, importedElement: part } = store.selection;
     const object = store.getObject(id);
     const locked = selectedObjectIds.some(item => store.isObjectLocked(item));
@@ -104,11 +125,22 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
     const materialId = native && materialBindingForObject(store, id)?.materialId;
     const material = store.project.materials[materialId];
 
+    tabs.hidden=!editablePart || locked;
+    const aligning=align && !tabs.hidden;
+    for (const button of tabs.children) {
+      button.setAttribute('aria-pressed',String((button.dataset.mapsTab==='align')===aligning));
+    }
+    const reason=editor.refresh(aligning);
     tree.hidden = !needSelection;
     inspector.hidden = needSelection || locked;
     maps.hidden = needSelection || locked || (!gltf && !material);
     local.hidden = true;
     message.textContent = '';
+    if (aligning) {
+      maps.hidden=inspector.hidden=true;
+      message.textContent=reason || '';
+      return;
+    }
     if (locked) message.textContent = 'Die Auswahl ist gesperrt.';
     else if (needsPart) message.textContent = 'Wähle ein Einzelteil mit genau einem Material.';
     else if (needSelection) message.textContent = 'Wähle ein Objekt mit einer Oberfläche.';
@@ -132,5 +164,6 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
         local.hidden = false;
       }
     }
-  };
+  }
+  return refresh;
 }
