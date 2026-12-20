@@ -1,8 +1,8 @@
-import { installLinkedTextures } from '../runtime-three/linked-textures.js';
+import { installLinkedTextures } from '../runtime-three/linked-textures.js?v=3.4.3';
 import { createImportedTree } from './imported-tree.js';
 const IMAGE_MIME = /^image\/(png|jpeg|webp)$/;
 
-export function installImportedStructureUI(store, runtime, ui) {
+export function installImportedStructureUI(store, runtime, ui, wrapping) {
   store.selection.importedElement ??= null;
   const structures = new Map();
   // Undo/redo parses fresh meshes under the same persistent source keys.
@@ -67,16 +67,20 @@ export function installImportedStructureUI(store, runtime, ui) {
   };
   const rememberBaseMaterial = node => {
     if (!node?.material || Array.isArray(node.material)) return null;
-    if (!baseMaterials.has(node)) baseMaterials.set(node, node.material);
+    if (!baseMaterials.has(node)) {
+      baseMaterials.set(node, node.material);
+      linked.prepareMaterial(node.material);
+    }
     return baseMaterials.get(node);
   };
   const ensureLocalMaterial = node => {
     const base = rememberBaseMaterial(node);
     if (!base) return null;
     if (node.material === base) node.material = base.clone();
+    linked.prepareMaterial(node.material);
     return node.material;
   };
-  const linked=installLinkedTextures(store,runtime,{rootObject,singleMaterialNode,ensureLocalMaterial});
+  const linked=installLinkedTextures(store,runtime,{rootObject,singleMaterialNode,ensureLocalMaterial},wrapping);
   const applyMaterialValue = (material, value = {}) => {
     if (value.baseColor != null && material.color?.set) material.color.set(value.baseColor);
     if (value.metallic != null && 'metalness' in material) material.metalness = Number(value.metallic);
@@ -172,13 +176,13 @@ export function installImportedStructureUI(store, runtime, ui) {
       const base = rememberBaseMaterial(node);
       const assetId = textureMap(rootObjectId)[sourceKey]?.normalMap;
       if (!assetId) {
-        if (base && node.material !== base) { node.material.normalMap = base.normalMap || null; node.material.needsUpdate = true; }
+        if (base && node.material !== base) { node.material.normalMap = base.normalMap || null; linked.prepareMaterial(node.material); node.material.needsUpdate = true; }
         continue;
       }
       const asset = textureAsset(assetId);
       if (!asset) {
         missingAssetIds.push(assetId);
-        if (base && node.material !== base) { node.material.normalMap = base.normalMap || null; node.material.needsUpdate = true; }
+        if (base && node.material !== base) { node.material.normalMap = base.normalMap || null; linked.prepareMaterial(node.material); node.material.needsUpdate = true; }
         continue;
       }
       const material = ensureLocalMaterial(node);

@@ -69,7 +69,7 @@
 
 .phone-material .pm-tabs {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   border-radius: 12px;
   background: #101925;
   margin-bottom: 6px;
@@ -150,7 +150,7 @@
   border: none;
   border-radius: 9px;
 }
-.uv-editor [data-uv-reset] { flex: 1.55; }
+.uv-editor :is([data-uv-reset],[data-tile-reset]) { flex: 1.55; }
 .uv-editor button:disabled { opacity: .48; }
 .ph-keyboard .phone-material:has(.uv-value:focus-within) :is(.pm-tabs, .uv-heading, .uv-row:not(:focus-within)) { display: none; }
 #material-fields .uv-editor { border-top: 1px solid #39485c; padding-top: 8px; }
@@ -159,3 +159,78 @@
 #material-fields .uv-row input[type=text] { height: 34px; }
 #material-fields .uv-editor button { padding: 4px; min-height: 36px; }
 #material-fields .uv-heading::before { content: 'Ausrichten'; }
+
+.cm-phone .ph-material:has([data-maps-tab=tiles][aria-pressed=true]) { padding-block: 4px; }
+.uv-directions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 2px 0 5px;
+}
+.uv-direction { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.uv-direction label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #e1e9f4;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 20px;
+}
+.uv-direction label svg { color: #86caff; }
+.uv-count {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  border-radius: 10px;
+  background: #101925;
+}
+.uv-editor .uv-count button { font-size: 20px; font-weight: 500; padding: 0; }
+.uv-editor .uv-count input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.uv-count input:focus { outline: 1px solid #60baff; }
+.uv-direction button[data-toggle] {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  background: #202e40;
+  color: #c8d8eb;
+  padding: 2px 3px;
+  border: 1px solid #34455b;
+}
+.uv-direction button[data-toggle]::before {
+  content: '';
+  border-radius: 4px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #8296b0;
+  line-height: 14px;
+  font-size: 12px;
+}
+.uv-direction button[aria-pressed=true] {
+  background: #204668;
+  border-color: #559dd7;
+  color: #ddf3ff;
+}
+.uv-direction button[aria-pressed=true]::before {
+  content: '✓';
+  border-color: #80caff;
+  background: #80caff;
+  color: #092036;
+  font-weight: 800;
+}
+.ph-keyboard .phone-material:has(.uv-count:focus-within) :is(.pm-tabs, .uv-heading, .uv-direction button[data-toggle]) { display: none; }
+#material-fields .uv-tiling { border-top: 1px solid #39485c; margin-top: 10px; padding-top: 7px; }
+#material-fields .uv-tiling::before { content: 'Kacheln und spiegeln'; color: #c3d6e8; font-size: 13px; font-weight: 600; }
+#material-fields .uv-count { grid-template-columns: 32px minmax(0, 1fr) 32px; }
+#material-fields .uv-count button { font-size: 17px; }
+#material-fields .uv-direction button[data-toggle] { gap: 4px; padding-inline: 1px; }

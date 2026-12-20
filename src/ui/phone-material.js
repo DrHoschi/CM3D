@@ -1,4 +1,4 @@
-import { createAlignmentEditor } from './texture-alignment.js';
+import { createAlignmentEditor } from './texture-alignment.js?v=3.4.3';
 import { createLocalMaterialVariant, materialBindingForObject, textureAssetForMaterial } from '../application/material.js';
 
 const control = id => document.getElementById('material-' + id);
@@ -63,6 +63,7 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
     <div class="pm-tabs" role="group" aria-label="Material bearbeiten" hidden>
       <button type="button" data-maps-tab="images">Bilder</button>
       <button type="button" data-maps-tab="align">Ausrichten</button>
+      <button type="button" data-maps-tab="tiles">Kacheln</button>
     </div>
     <div class="pm-maps"></div>
     <button type="button" class="pm-local">Eigenes Material für dieses Teil</button>
@@ -75,9 +76,9 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
   const tabs=container.querySelector('.pm-tabs');
   const editor=createAlignmentEditor(store,importedStructureUI,text=>ui.setStatus(text));
   const desktop=document.querySelector('#material-fields');
-  let align=false;
+  let tab='images';
   for (const button of tabs.children) button.onclick=()=>{
-    align=button.dataset.mapsTab==='align';
+    tab=button.dataset.mapsTab;
     refresh(true);
     container.parentElement.scrollTop=0;
   };
@@ -126,17 +127,17 @@ export function createPhoneMaterial(container, store, _runtime, importedStructur
     const material = store.project.materials[materialId];
 
     tabs.hidden=!editablePart || locked;
-    const aligning=align && !tabs.hidden;
+    const editing=tab!=='images' && !tabs.hidden;
     for (const button of tabs.children) {
-      button.setAttribute('aria-pressed',String((button.dataset.mapsTab==='align')===aligning));
+      button.setAttribute('aria-pressed',String(button.dataset.mapsTab===tab));
     }
-    const reason=editor.refresh(aligning);
+    const reason=editor.refresh(editing,tab);
     tree.hidden = !needSelection;
     inspector.hidden = needSelection || locked;
     maps.hidden = needSelection || locked || (!gltf && !material);
     local.hidden = true;
     message.textContent = '';
-    if (aligning) {
+    if (editing) {
       maps.hidden=inspector.hidden=true;
       message.textContent=reason || '';
       return;
